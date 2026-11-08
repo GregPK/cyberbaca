@@ -1,0 +1,22 @@
+{
+  "name": "cyberbaca",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "sre-agent": "./src/cli.ts"
+  },
+  "scripts": {
+    "sre": "node src/cli.ts",
+    "fixture": "node fixtures/server.ts",
+    "test": "node --test --test-isolation=none tests/*.test.ts"
+  },
+  "dependencies": {
+    "@earendil-works/pi-agent-core": "1.3.0",
+    "@earendil-works/pi-ai": "1.3.0",
+    "typebox": "1.3.27"
+  }
+}
