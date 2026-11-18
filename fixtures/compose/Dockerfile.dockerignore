@@ -1,0 +1,8 @@
+**
+!src/
+!src/domain.ts
+!fixtures/
+!fixtures/lab.ts
+!fixtures/server.ts
+!fixtures/compose/
+!fixtures/compose/Dockerfile

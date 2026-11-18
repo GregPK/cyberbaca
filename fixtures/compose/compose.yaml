@@ -1,0 +1,15 @@
+services:
+  fixture:
+    build:
+      context: ../..
+      dockerfile: fixtures/compose/Dockerfile
+    environment:
+      SRE_BROKER_TOKEN: ${SRE_BROKER_TOKEN:?Set a fixture broker token}
+      SRE_EVAL_TOKEN: ${SRE_EVAL_TOKEN:?Set a distinct fixture evaluator token}
+      SRE_FIXTURE_BIND: 0.0.0.0
+    ports:
+      - "127.0.0.1:7640:7640"
+    read_only: true
+    user: node
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
