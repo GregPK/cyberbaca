@@ -1,0 +1,458 @@
+import { createHash, randomUUID } from "node:crypto";
+import { parseDecision, supports, toolSignals } from "./domain.ts";
+import type { Cause, Decision, Fixture, Observation, Reasoner, Tool, Verification } from "./domain.ts";
+import { Store } from "./store.ts";
+import type { Action, Incident, Job } from "./store.ts";
+
+const contract = Object.freeze({ name: "restart_database", version: 1, target: "svc-db" });
+const digest = createHash("sha256").update(JSON.stringify({ target: contract.target })).digest("hex");
+const approvalBinding = (action: Action) => JSON.stringify([action.id, action.contract, action.contract_version, action.resource_id, action.arguments_digest]);
+const terminal = new Set(["RESOLVED", "ESCALATED", "CANCELLED"]);
+const transitions: Record<string, string[]> = {
+  OPEN: ["INVESTIGATING", "CANCELLED", "ESCALATED"],
+  INVESTIGATING: ["WAITING_EVENT", "WAITING_APPROVAL", "ESCALATED", "CANCELLED"],
+  WAITING_EVENT: ["INVESTIGATING", "ESCALATED", "CANCELLED"],
+  WAITING_APPROVAL: ["EXECUTING", "ESCALATED", "CANCELLED"],
+  EXECUTING: ["VERIFYING", "ESCALATED", "CANCELLED"],
+  VERIFYING: ["RESOLVED", "ESCALATED", "CANCELLED"]
+};
+const limits = { model_calls: 12, diagnostic_calls: 5, action_attempts: 3, input_tokens: 48_000, output_tokens: 6_144 };
+const leaseMs = 45_000;
+const evidenceLifetime = 5 * 60_000;
+type Options = { clock?: () => number; approvalMs?: number; sustainedMs?: number; timeoutMs?: number; sampleMs?: number };
+type Wait = { id: string; first_good_at: number | null; last_good_at: number | null; deadline: number; required_ms: number };
+
+export class Runtime {
+  readonly store: Store;
+  readonly fixture: Fixture;
+  readonly reasoner: Reasoner;
+  readonly clock: () => number;
+  readonly approvalMs: number;
+  readonly sustainedMs: number;
+  readonly timeoutMs: number;
+  readonly sampleMs: number;
+
+  constructor(store: Store, fixture: Fixture, reasoner: Reasoner, options: Options = {}) {
+    this.store = store;
+    this.fixture = fixture;
+    this.reasoner = reasoner;
+    this.clock = options.clock ?? Date.now;
+    this.approvalMs = options.approvalMs ?? 300_000;
+    this.sustainedMs = options.sustainedMs ?? 30_000;
+    this.timeoutMs = options.timeoutMs ?? 120_000;
+    this.sampleMs = options.sampleMs ?? 1000;
+  }
+
+  ingest(event: { source: string; sourceId: string; resource: string; type: string }): { id: string; duplicate: boolean } {
+    if (!/^[\w.:-]{1,128}$/.test(event.source) || !/^[\w.:-]{1,128}$/.test(event.sourceId) ||
+        !["svc-db", "svc-app"].includes(event.resource) || !["unhealthy", "unavailable"].includes(event.type)) {
+      throw new Error("Invalid source, source event ID, resource, or alert type");
+    }
+    const now = this.clock();
+    return this.store.transaction(() => {
+      const duplicate = this.store.get<{ incident_id: string }>(
+        "SELECT incident_id FROM incident_events JOIN events ON event_id=events.id WHERE source=? AND source_id=?",
+        event.source, event.sourceId);
+      if (duplicate) return { id: duplicate.incident_id, duplicate: true };
+
+      const correlation = "fixture:" + event.resource;
+      const previous = this.store.get<Incident>(
+        "SELECT * FROM incidents WHERE correlation_key=? ORDER BY rowid DESC LIMIT 1", correlation);
+      const id = previous && !terminal.has(previous.state) ? previous.id : randomUUID();
+      if (id !== previous?.id) {
+        this.store.run(`INSERT INTO incidents (id, correlation_key, resource_id, summary, severity, state, parent_incident_id, opened_at, updated_at)
+          VALUES (?, ?, ?, ?, 'medium', 'OPEN', ?, ?, ?)`, id, correlation, event.resource, "Fixture " + event.type, previous?.id ?? null, now, now);
+        this.store.run("INSERT INTO jobs (id, incident_id, continuation, due_at, status) VALUES (?, ?, 'investigate', ?, 'queued')", randomUUID(), id, now);
+        this.store.audit(now, id, "incident_opened", "Incident opened from alert");
+      }
+      const eventId = randomUUID();
+      this.store.run("INSERT INTO events VALUES (?, ?, ?, ?, ?, ?)", eventId, event.source, event.sourceId, event.type, event.resource, now);
+      this.store.run("INSERT INTO incident_events VALUES (?, ?, ?)", randomUUID(), id, eventId);
+      this.store.audit(now, id, "event_linked", "Event linked to incident");
+      return { id, duplicate: false };
+    });
+  }
+
+  setMutations(enabled: boolean) {
+    this.store.transaction(() => {
+      this.store.run("UPDATE settings SET value=? WHERE key='mutations_enabled'", String(enabled));
+      this.store.audit(this.clock(), null, "mutation_control", enabled ? "Fixture actions enabled" : "Fixture actions disabled");
+    });
+  }
+
+  approve(actionId: string, decision: "approved" | "denied", operator: string) {
+    if (!/^[\w.@-]{1,80}$/.test(operator) || !["approved", "denied"].includes(decision)) throw new Error("Invalid operator decision");
+    this.store.transaction(() => {
+      const now = this.clock();
+      const action = this.actionById(actionId);
+      if (!action || action.dispatch_status !== "awaiting_approval") throw new Error("Action is not awaiting approval");
+      const changed = this.store.run(`UPDATE approvals SET decision=?, approver=?, decided_at=?
+        WHERE action_attempt_id=? AND decision='pending' AND expires_at>? AND action_binding=?`,
+        decision, operator, now, actionId, now, approvalBinding(action));
+      if (changed.changes !== 1) throw new Error("Approval is expired or has changed");
+      this.store.audit(now, action.incident_id, "approval_" + decision, "Operator recorded the approval decision", actionId);
+      this.store.run("UPDATE jobs SET due_at=? WHERE incident_id=? AND status='queued'", now, action.incident_id);
+    });
+  }
+
+  cancel(incidentId: string) {
+    this.store.transaction(() => {
+      const incident = this.incident(incidentId);
+      if (terminal.has(incident.state)) throw new Error("Incident is already terminal");
+      const action = this.latestAction(incidentId);
+      if (action?.dispatch_status === "dispatching") throw new Error("A dispatched action needs reconciliation before cancellation");
+      const now = this.clock();
+      if (action) this.finalizeAction(action, "cancelled", "Operator cancelled", now);
+      this.store.run("UPDATE wait_conditions SET status='cancelled' WHERE incident_id=? AND status='waiting'", incidentId);
+      this.store.run("UPDATE tool_calls SET status='interrupted' WHERE incident_id=? AND status='running'", incidentId);
+      this.transition(incidentId, "CANCELLED", "Operator took control", now);
+      this.store.run(`UPDATE jobs SET status='done', lease_owner=NULL, lease_expires_at=NULL, version=version+1 WHERE incident_id=?`, incidentId);
+    });
+  }
+
+  async tick(): Promise<boolean> {
+    const job = this.claim();
+    if (!job) return false;
+    switch (job.continuation) {
+      case "investigate": await this.investigate(job); break;
+      case "approval": this.checkApproval(job); break;
+      case "dispatch": await this.dispatch(job); break;
+      case "verify": await this.verify(job); break;
+      default: this.owned(job, now => this.finish(job, now, "ESCALATED", "Unknown job continuation"));
+    }
+    return true;
+  }
+
+  private claim(): Job | undefined {
+    return this.store.transaction(() => {
+      const now = this.clock();
+      const { count } = this.store.get<{ count: number }>(
+        "SELECT count(*) AS count FROM jobs WHERE status='running' AND lease_expires_at>?", now)!;
+      if (count >= 3) return;
+      const found = this.store.get<Job>(`SELECT * FROM jobs WHERE
+        (status='queued' AND due_at<=?) OR (status='running' AND lease_expires_at<=?)
+        ORDER BY due_at, rowid LIMIT 1`, now, now);
+      if (!found) return;
+      const owner = randomUUID();
+      this.store.run(`UPDATE jobs SET status='running', lease_owner=?, lease_expires_at=?,
+        version=version+1, attempt_count=attempt_count+1 WHERE id=?`, owner, now + leaseMs, found.id);
+      return { ...found, lease_owner: owner, version: found.version + 1 };
+    });
+  }
+
+  private owned<T>(job: Job, work: (now: number) => T): T | undefined {
+    return this.store.transaction(() => {
+      const now = this.clock();
+      if (!this.store.get(`SELECT id FROM jobs WHERE id=? AND version=? AND lease_owner=? AND lease_expires_at>?`,
+        job.id, job.version, job.lease_owner, now)) return;
+      return work(now);
+    });
+  }
+
+  private schedule(job: Job, next: string, due: number) {
+    this.store.run(`UPDATE jobs SET status='queued', continuation=?, due_at=?, lease_owner=NULL, lease_expires_at=NULL WHERE id=?`,
+      next, due, job.id);
+  }
+
+  private finish(job: Job, now: number, state: "RESOLVED" | "ESCALATED", outcome: string) {
+    this.transition(job.incident_id, state, outcome, now);
+    this.store.run("UPDATE jobs SET status='done', lease_owner=NULL, lease_expires_at=NULL WHERE id=?", job.id);
+  }
+
+  private incident(id: string): Incident {
+    const row = this.store.get<Incident>("SELECT * FROM incidents WHERE id=?", id);
+    if (!row) throw new Error("Incident not found");
+    return row;
+  }
+
+  private transition(id: string, state: string, outcome: string | null, now: number) {
+    const prior = this.incident(id);
+    if (!transitions[prior.state]?.includes(state)) throw new Error("Illegal transition " + prior.state + " to " + state);
+    this.store.run("UPDATE incidents SET state=?, outcome=?, updated_at=?, version=version+1 WHERE id=?", state, outcome, now, id);
+    this.store.audit(now, id, "state_transition", prior.state + " → " + state, null, outcome);
+  }
+
+  private spend(incident: string, type: keyof typeof limits, quantity: number, now: number): boolean {
+    const row = this.store.get<{ used: number }>("SELECT used FROM budget_ledger WHERE incident_id=? AND type=?", incident, type);
+    if ((row?.used ?? 0) + quantity > limits[type]) return false;
+    this.store.run(`INSERT INTO budget_ledger VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(incident_id,type) DO UPDATE SET used=used+excluded.used, updated_at=excluded.updated_at`,
+      randomUUID(), incident, type, quantity, limits[type], now);
+    return true;
+  }
+
+  private async investigate(job: Job) {
+    const context = this.owned(job, now => {
+      const state = this.incident(job.incident_id).state;
+      if (state === "OPEN" || state === "WAITING_EVENT") this.transition(job.incident_id, "INVESTIGATING", null, now);
+      if (state === "WAITING_EVENT") {
+        this.store.run("UPDATE wait_conditions SET status='satisfied' WHERE job_id=? AND type='timer' AND status='waiting'", job.id);
+      }
+      // A diagnostic interrupted before its result had no side effect. Keep its audit record and allow one bounded retry.
+      this.store.run("UPDATE tool_calls SET status='interrupted', fingerprint=id WHERE incident_id=? AND status='running'", job.incident_id);
+      if (!this.spend(job.incident_id, "model_calls", 1, now) || !this.spend(job.incident_id, "input_tokens", 4000, now) ||
+          !this.spend(job.incident_id, "output_tokens", 512, now)) {
+        this.finish(job, now, "ESCALATED", "Model budget exhausted");
+        return;
+      }
+      const observations = this.store.all<{ id: string; source: Tool; result: string }>(
+        "SELECT id, source, result FROM evidence WHERE incident_id=? AND observed_at>=? ORDER BY rowid",
+        job.incident_id, now - evidenceLifetime)
+        .map(row => ({ id: row.id, tool: row.source, signal: JSON.parse(row.result).signal as string }));
+      const hypothesis = this.store.get<{ claim: Cause }>("SELECT claim FROM hypotheses WHERE incident_id=? AND status='supported' ORDER BY rowid DESC LIMIT 1", job.incident_id);
+      return { observations, hypothesis: hypothesis?.claim ?? null, allowProposal: true };
+    });
+    if (!context) return;
+
+    let response: Awaited<ReturnType<Reasoner["decide"]>>;
+    try {
+      response = await this.reasoner.decide(context);
+    } catch {
+      this.owned(job, now => this.retryDecision(job, now, "model_error", 2));
+      return;
+    }
+    let decision: Decision;
+    try {
+      decision = parseDecision(response.decision);
+    } catch {
+      this.owned(job, now => this.retryDecision(job, now, "blocked_decision", 1));
+      return;
+    }
+    if (decision.kind === "diagnose") {
+      await this.diagnose(job, decision.tool, response.usage);
+      return;
+    }
+    this.owned(job, now => {
+      this.store.audit(now, job.incident_id, "model_decision", decision.kind, null, { usage: response.usage });
+      if (decision.kind === "escalate") {
+        this.finish(job, now, "ESCALATED", "Model requested operator review");
+      } else if (decision.kind === "wait") {
+        const deadline = now + decision.seconds * 1000;
+        this.store.run(`INSERT INTO wait_conditions (id, incident_id, job_id, type, status, deadline, resume_target, required_ms)
+          VALUES (?, ?, ?, 'timer', 'waiting', ?, 'investigate', ?)`, randomUUID(), job.incident_id, job.id, deadline, decision.seconds * 1000);
+        this.transition(job.incident_id, "WAITING_EVENT", null, now);
+        this.schedule(job, "investigate", deadline);
+      } else if (decision.kind === "hypothesis") {
+        const evidence = decision.evidence.map(id => context.observations.find(row => row.id === id));
+        if (evidence.some(row => !row) || !supports(decision.cause, evidence as Observation[])) {
+          this.retryDecision(job, now, "unsupported_hypothesis", 1);
+          return;
+        }
+        const hypothesis = randomUUID();
+        this.store.run(`INSERT INTO hypotheses VALUES (?, ?, ?, 'supported', ?) ON CONFLICT(incident_id,claim)
+          DO UPDATE SET updated_at=excluded.updated_at`, hypothesis, job.incident_id, decision.cause, now);
+        const row = this.store.get<{ id: string }>("SELECT id FROM hypotheses WHERE incident_id=? AND claim=?", job.incident_id, decision.cause)!;
+        for (const id of decision.evidence) {
+          this.store.run("INSERT OR IGNORE INTO hypothesis_evidence VALUES (?, ?, ?, 'supports')", randomUUID(), row.id, id);
+        }
+        this.schedule(job, "investigate", now);
+      } else if (context.hypothesis === "dependency_down" && supports("dependency_down", context.observations)) {
+        this.propose(job, now);
+      } else {
+        this.retryDecision(job, now, "blocked_proposal", 1);
+      }
+    });
+  }
+
+  private retryDecision(job: Job, now: number, type: string, maxRetries: number) {
+    this.store.audit(now, job.incident_id, type, "Decision rejected or unavailable");
+    const { count } = this.store.get<{ count: number }>(
+      "SELECT count(*) AS count FROM audit_events WHERE incident_id=? AND type=?", job.incident_id, type)!;
+    if (count > maxRetries) this.finish(job, now, "ESCALATED", "Decision failed: " + type);
+    else this.schedule(job, "investigate", now + (type === "model_error" ? 1000 * 2 ** (count - 1) : 0));
+  }
+
+  private async diagnose(job: Job, tool: Tool, usage?: object) {
+    const id = this.owned(job, now => {
+      const call = randomUUID();
+      this.store.audit(now, job.incident_id, "model_decision", "diagnose", null, { tool, usage });
+      if (this.store.get("SELECT id FROM tool_calls WHERE incident_id=? AND fingerprint=?", job.incident_id, tool)) {
+        this.retryDecision(job, now, "duplicate_tool", 1);
+        return;
+      }
+      if (!this.spend(job.incident_id, "diagnostic_calls", 1, now)) {
+        this.finish(job, now, "ESCALATED", "Diagnostic budget exhausted");
+        return;
+      }
+      this.store.run("INSERT INTO tool_calls VALUES (?, ?, ?, ?, 'running', NULL, ?)", call, job.incident_id, tool, tool, now);
+      return call;
+    });
+    if (!id) return;
+    const began = performance.now();
+    let signal: string | null = null;
+    try {
+      const value = await this.fixture.observe(tool);
+      if (toolSignals[tool].includes(value)) signal = value;
+    } catch {
+      // An absent or invalid observation is not evidence.
+    }
+    this.owned(job, now => {
+      this.store.run("UPDATE tool_calls SET status=?, duration_ms=? WHERE id=?", signal ? "completed" : "failed", Math.round(performance.now() - began), id);
+      if (!signal) {
+        this.finish(job, now, "ESCALATED", "Fixture telemetry unavailable or invalid");
+        return;
+      }
+      this.store.run("INSERT INTO evidence VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        randomUUID(), job.incident_id, id, tool, tool, JSON.stringify({ signal }), now, now, "fixture diagnostic");
+      this.schedule(job, "investigate", now);
+    });
+  }
+
+  private propose(job: Job, now: number) {
+    if (!this.spend(job.incident_id, "action_attempts", 1, now)) {
+      this.finish(job, now, "ESCALATED", "Action budget exhausted");
+      return;
+    }
+    const id = randomUUID();
+    this.store.run(`INSERT INTO action_attempts (id, incident_id, resource_id, contract, contract_version, arguments_digest,
+      intent, dispatch_status, idempotency_key, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'awaiting_approval', ?, ?, ?)`,
+      id, job.incident_id, contract.target, contract.name, contract.version, digest, "Restart the allowlisted fixture database", id, now, now);
+    const action = this.actionById(id)!;
+    const deadline = now + this.approvalMs;
+    this.store.run("INSERT INTO approvals VALUES (?, ?, ?, NULL, 'pending', ?, ?, NULL)", randomUUID(), id, approvalBinding(action), deadline, now);
+    this.store.audit(now, job.incident_id, "action_proposed", "Restart awaits approval", id);
+    this.transition(job.incident_id, "WAITING_APPROVAL", null, now);
+    this.schedule(job, "approval", deadline);
+  }
+
+  private actionById(id: string) {
+    return this.store.get<Action>("SELECT * FROM action_attempts WHERE id=?", id);
+  }
+
+  private latestAction(incidentId: string) {
+    return this.store.get<Action>("SELECT * FROM action_attempts WHERE incident_id=? ORDER BY rowid DESC LIMIT 1", incidentId);
+  }
+
+  private approvalState(action: Action, now: number): string {
+    const row = this.store.get<{ action_binding: string; decision: string; expires_at: number }>(
+      "SELECT * FROM approvals WHERE action_attempt_id=?", action.id);
+    if (!row || row.action_binding !== approvalBinding(action)) return "stale";
+    if (row.expires_at <= now) return "expired";
+    return row.decision;
+  }
+
+  private checkApproval(job: Job) {
+    this.owned(job, now => {
+      const action = this.latestAction(job.incident_id)!;
+      const approval = this.approvalState(action, now);
+      if (approval !== "approved") {
+        this.store.run("UPDATE approvals SET decision=? WHERE action_attempt_id=? AND decision='pending'", approval, action.id);
+        this.failAction(job, action, now, "Approval " + approval);
+        return;
+      }
+      this.transition(job.incident_id, "EXECUTING", null, now);
+      this.schedule(job, "dispatch", now);
+    });
+  }
+
+  private async dispatch(job: Job) {
+    const action = this.latestAction(job.incident_id)!;
+    if (action.dispatch_status === "dispatching") {
+      const received = await this.receipt(action);
+      this.owned(job, now => {
+        if (received) this.beginVerification(job, action, now, true);
+        else this.failAction(job, action, now, "Uncertain dispatch. Resource lock retained for operator review", true);
+      });
+      return;
+    }
+
+    let precondition: Verification | undefined;
+    try { precondition = await this.fixture.verify(); } catch { /* Fail closed. */ }
+    const recorded = this.owned(job, now => {
+      const current = this.actionById(action.id)!;
+      const validContract = current.dispatch_status === "awaiting_approval" && current.contract === contract.name &&
+        current.contract_version === contract.version && current.resource_id === contract.target && current.arguments_digest === digest;
+      const enabled = this.store.get<{ value: string }>("SELECT value FROM settings WHERE key='mutations_enabled'")?.value === "true";
+      const { count } = this.store.get<{ count: number }>(
+        "SELECT count(*) AS count FROM action_attempts WHERE resource_id=? AND dispatched_at>?", contract.target, now - 3_600_000)!;
+      const approved = this.approvalState(current, now) === "approved";
+      const evidenceFresh = this.store.get(`SELECT e.id FROM evidence e JOIN hypothesis_evidence he ON he.evidence_id=e.id
+        JOIN hypotheses h ON h.id=he.hypothesis_id WHERE h.incident_id=? AND h.claim='dependency_down' AND
+        h.status='supported' AND e.source='database' AND e.observed_at>=?`, job.incident_id, now - evidenceLifetime);
+      const failedProbes = precondition?.database === false && precondition.service === false && precondition.originalProbe === false;
+      if (!enabled || !validContract || !approved || !evidenceFresh || !failedProbes || count >= 2) {
+        this.failAction(job, current, now, "Dispatch blocked by policy, approval, budget, or current telemetry");
+        return false;
+      }
+      const lock = this.store.run("INSERT OR IGNORE INTO resource_locks VALUES (?, ?, ?, ?, 'held')", randomUUID(), contract.target, current.id, now);
+      if (lock.changes !== 1) {
+        this.failAction(job, current, now, "Resource already locked");
+        return false;
+      }
+      this.store.run(`UPDATE action_attempts SET dispatch_status='dispatching', dispatched_at=?, updated_at=? WHERE id=?`,
+        now, now, current.id);
+      this.store.audit(now, job.incident_id, "dispatch_intent", "Committed intent before calling the fixture broker", current.id);
+      return true;
+    });
+    if (!recorded) return;
+
+    let received: boolean | undefined;
+    try {
+      received = await this.fixture.restartDatabase(action.idempotency_key);
+    } catch {
+      if (await this.receipt(action)) received = true;
+    }
+    this.owned(job, now => {
+      if (received) this.beginVerification(job, this.actionById(action.id)!, now, false);
+      else if (received === false) this.failAction(job, action, now, "Fixture broker refused the restart because the dependency was already available");
+      else this.failAction(job, action, now, "Uncertain dispatch. Resource lock retained for operator review", true);
+    });
+  }
+
+  private async receipt(action: Action): Promise<boolean> {
+    try { return await this.fixture.restartReceipt(action.idempotency_key); } catch { return false; }
+  }
+
+  private beginVerification(job: Job, action: Action, now: number, recovered: boolean) {
+    this.store.run("UPDATE action_attempts SET dispatch_status='verifying', result=?, updated_at=? WHERE id=?",
+      recovered ? "Broker receipt recovered after interruption" : "Fixture broker accepted restart", now, action.id);
+    this.store.audit(now, job.incident_id, recovered ? "dispatch_reconciled" : "dispatch_recorded", "Restart receipt recorded", action.id);
+    this.transition(job.incident_id, "VERIFYING", null, now);
+    this.store.run(`INSERT INTO wait_conditions (id, incident_id, action_attempt_id, job_id, type, status, deadline, resume_target, required_ms)
+      VALUES (?, ?, ?, ?, 'health', 'waiting', ?, 'verify', ?)`, randomUUID(), job.incident_id, action.id, job.id,
+      (action.dispatched_at ?? now) + this.timeoutMs, this.sustainedMs);
+    this.schedule(job, "verify", now);
+  }
+
+  private async verify(job: Job) {
+    const action = this.latestAction(job.incident_id)!;
+    let sample: Verification | undefined;
+    try { sample = await this.fixture.verify(); } catch { /* A missing sample breaks continuity. */ }
+    this.owned(job, now => {
+      const wait = this.store.get<Wait>("SELECT * FROM wait_conditions WHERE action_attempt_id=? AND status='waiting'", action.id)!;
+      const healthy = sample?.database === true && sample.service === true && sample.originalProbe === true;
+      const continuous = wait.last_good_at !== null && now - wait.last_good_at <= this.sampleMs * 2;
+      const firstGood = healthy ? continuous ? wait.first_good_at ?? now : now : null;
+      this.store.audit(now, job.incident_id, "verification_sample", healthy ? "Independent probes passed" : "Independent probes failed or were unavailable", action.id, sample ?? null);
+      if (now > wait.deadline || (now === wait.deadline && (firstGood === null || now - firstGood < wait.required_ms))) {
+        this.failAction(job, action, now, "Recovery did not hold before the verification deadline");
+      } else if (firstGood !== null && now - firstGood >= wait.required_ms) {
+        this.finalizeAction(action, "verified", "Independent probes confirmed sustained recovery", now);
+        this.finish(job, now, "RESOLVED", "Independent probes confirmed sustained recovery");
+      } else {
+        this.store.run("UPDATE wait_conditions SET first_good_at=?, last_good_at=? WHERE id=?", firstGood, healthy ? now : null, wait.id);
+        this.schedule(job, "verify", Math.min(now + this.sampleMs, wait.deadline));
+      }
+    });
+  }
+
+  private failAction(job: Job, action: Action, now: number, outcome: string, ambiguous = false) {
+    this.finalizeAction(action, ambiguous ? "ambiguous" : "failed", outcome, now);
+    this.finish(job, now, "ESCALATED", outcome);
+  }
+
+  private finalizeAction(action: Action, status: string, result: string, now: number) {
+    this.store.run("UPDATE action_attempts SET dispatch_status=?, result=?, updated_at=? WHERE id=?", status, result, now, action.id);
+    this.store.run("UPDATE wait_conditions SET status=? WHERE action_attempt_id=? AND status='waiting'",
+      status === "verified" ? "satisfied" : status, action.id);
+    if (status === "cancelled") {
+      this.store.run("UPDATE approvals SET decision='cancelled' WHERE action_attempt_id=? AND decision='pending'", action.id);
+    }
+    if (status === "ambiguous") {
+      this.store.run("UPDATE resource_locks SET status='quarantined' WHERE action_attempt_id=?", action.id);
+    } else {
+      this.store.run("DELETE FROM resource_locks WHERE action_attempt_id=?", action.id);
+    }
+    this.store.audit(now, action.incident_id, "action_" + status, result, action.id);
+  }
+}
