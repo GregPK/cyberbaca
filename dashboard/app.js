@@ -1,0 +1,295 @@
+"use strict";
+
+const groups = [
+  { name: "Incidents", tables: ["incidents", "events", "incident_events", "hypotheses", "evidence", "hypothesis_evidence"] },
+  { name: "Execution", tables: ["jobs", "wait_conditions", "tool_calls", "action_attempts", "approvals"] },
+  { name: "Infrastructure", tables: ["resources", "resource_edges", "resource_locks", "budget_ledger", "audit_events"] }
+];
+
+const definitions = {
+  incidents: { label: "Incidents", singular: "Incident" },
+  events: { label: "Events", singular: "Event" },
+  incident_events: { label: "Incident event links", singular: "Incident event link" },
+  hypotheses: { label: "Hypotheses", singular: "Hypothesis" },
+  evidence: { label: "Evidence", singular: "Evidence" },
+  hypothesis_evidence: { label: "Hypothesis evidence links", singular: "Hypothesis evidence link" },
+  jobs: { label: "Jobs", singular: "Job" },
+  wait_conditions: { label: "Wait conditions", singular: "Wait condition" },
+  tool_calls: { label: "Tool calls", singular: "Tool call" },
+  action_attempts: { label: "Action attempts", singular: "Action attempt" },
+  approvals: { label: "Approvals", singular: "Approval" },
+  resources: { label: "Resources", singular: "Resource" },
+  resource_edges: { label: "Resource edges", singular: "Resource edge" },
+  resource_locks: { label: "Resource locks", singular: "Resource lock" },
+  budget_ledger: { label: "Budget entries", singular: "Budget entry" },
+  audit_events: { label: "Audit events", singular: "Audit event" }
+};
+
+const states = ["OPEN", "INVESTIGATING", "WAITING_EVENT", "WAITING_APPROVAL", "EXECUTING", "VERIFYING", "RESOLVED", "ESCALATED"];
+const terminalStates = new Set(["RESOLVED", "ESCALATED", "CANCELED", "CANCELLED"]);
+const relationships = {
+  incident_id: "incidents",
+  parent_incident_id: "incidents",
+  event_id: "events",
+  hypothesis_id: "hypotheses",
+  evidence_id: "evidence",
+  tool_call_id: "tool_calls",
+  job_id: "jobs",
+  action_attempt_id: "action_attempts",
+  resource_id: "resources",
+  parent_resource_id: "resources",
+  source_resource_id: "resources",
+  target_resource_id: "resources"
+};
+const parentFields = {
+  incidents: ["parent_incident_id"],
+  events: ["resource_id"],
+  incident_events: ["incident_id"],
+  hypotheses: ["incident_id"],
+  evidence: ["tool_call_id", "incident_id"],
+  hypothesis_evidence: ["hypothesis_id"],
+  jobs: ["action_attempt_id", "incident_id"],
+  wait_conditions: ["job_id", "action_attempt_id", "incident_id"],
+  tool_calls: ["action_attempt_id", "incident_id"],
+  action_attempts: ["incident_id", "resource_id"],
+  approvals: ["action_attempt_id"],
+  resources: ["parent_resource_id"],
+  resource_edges: ["source_resource_id"],
+  resource_locks: ["action_attempt_id", "resource_id"],
+  budget_ledger: ["action_attempt_id", "incident_id", "resource_id"],
+  audit_events: ["action_attempt_id", "incident_id", "resource_id"]
+};
+
+function humanize(value) {
+  const text = String(value ?? "—").replaceAll("_", " ");
+  return text ? text[0].toUpperCase() + text.slice(1).toLowerCase() : "—";
+}
+
+function recordKey(table, id) {
+  return JSON.stringify([table, String(id)]);
+}
+
+function validId(id) {
+  return (typeof id === "string" && id.trim() !== "") || Number.isSafeInteger(id);
+}
+
+function normalize(snapshot) {
+  if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) {
+    throw new Error("The snapshot must be an object with record tables.");
+  }
+  if (!Object.keys(definitions).some(table => Object.hasOwn(snapshot, table))) {
+    throw new Error("The snapshot does not contain any recognized record tables.");
+  }
+  return Object.fromEntries(Object.keys(definitions).map(table => {
+    const rows = Object.hasOwn(snapshot, table) ? snapshot[table] : [];
+    if (!Array.isArray(rows)) throw new Error(table + " must be an array.");
+    const keys = new Set();
+    for (const [index, row] of rows.entries()) {
+      if (!row || typeof row !== "object" || Array.isArray(row) || !validId(row.id)) {
+        throw new Error(table + " record " + (index + 1) + " must have a string or integer id.");
+      }
+      const key = recordKey(table, row.id);
+      if (keys.has(key)) throw new Error("Duplicate id " + row.id + " in " + table + ".");
+      keys.add(key);
+    }
+    return [table, rows];
+  }));
+}
+
+function formatDate(value) {
+  if (value == null || value === "") return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? String(value) : date.toISOString().slice(0, 16).replace("T", " ");
+}
+
+function makeEntry(table, record) {
+  const title = record.summary ?? record.claim ?? record.title ?? record.name ?? record.intent ??
+    record.continuation ?? record.contract ?? (record.type != null ? humanize(record.type) : definitions[table].singular);
+  return {
+    table,
+    record,
+    title,
+    id: record.id,
+    key: recordKey(table, record.id),
+    status: record.state ?? record.status ?? record.dispatch_status ?? record.decision ?? record.type ?? "—",
+    date: record.updated_at ?? record.timestamp ?? record.collected_at ?? record.created_at ??
+      record.last_seen_at ?? record.released_at ?? record.acquired_at
+  };
+}
+
+function buildIndex(snapshot) {
+  const tables = Object.fromEntries(Object.entries(snapshot).map(([table, rows]) => [
+    table, rows.map(record => makeEntry(table, record))
+  ]));
+  const entries = Object.values(tables).flat();
+  const byKey = new Map(entries.map(entry => [entry.key, entry]));
+  const children = new Map();
+
+  function addChild(parent, child) {
+    if (parent.key === child.key) return;
+    if (!children.has(parent.key)) children.set(parent.key, []);
+    children.get(parent.key).push(child);
+  }
+
+  for (const entry of entries) {
+    const parent = parentFields[entry.table]
+      .filter(field => validId(entry.record[field]))
+      .map(field => byKey.get(recordKey(relationships[field], entry.record[field])))
+      .find(candidate => candidate && candidate.key !== entry.key);
+    if (parent) addChild(parent, entry);
+
+    const linkedRecord = entry.table === "incident_events" ? byKey.get(recordKey("events", entry.record.event_id)) :
+      entry.table === "hypothesis_evidence" ? byKey.get(recordKey("evidence", entry.record.evidence_id)) : null;
+    if (linkedRecord) addChild(entry, linkedRecord);
+  }
+  return { entries, tables, byKey, children };
+}
+
+function tone(state) {
+  const key = String(state).toLowerCase();
+  if (["resolved", "verified", "supported", "approved", "completed", "online", "satisfied"].includes(key)) return "good";
+  if (["waiting_approval", "awaiting_approval", "pending", "degraded", "waiting", "waiting_event"].includes(key)) return "attention";
+  if (["escalated", "offline", "denied", "contradicted", "failed"].includes(key)) return "danger";
+  if (["open", "investigating", "executing", "verifying", "scheduled"].includes(key)) return "progress";
+  return "neutral";
+}
+
+function startDashboard() {
+  const startup = document.getElementById("startup");
+  if (typeof Vue === "undefined") {
+    startup.textContent = "The dashboard could not load Vue. Connect to the internet and reload this page.";
+    return;
+  }
+
+  const { computed, createApp, ref, shallowRef } = Vue;
+  const RecordDetails = {
+    template: "#record-details-template",
+    props: { entry: Object, childrenOf: Function, referencesOf: Function, ancestors: { type: Array, default: () => [] } },
+    emits: ["open"],
+    setup(props) {
+      const path = computed(() => [...props.ancestors, props.entry.key]);
+      return {
+        humanize, path,
+        children: computed(() => props.childrenOf(props.entry, path.value)),
+        references: computed(() => props.referencesOf(props.entry))
+      };
+    }
+  };
+
+  createApp({
+    setup() {
+      const snapshot = shallowRef(normalize(sampleSnapshot));
+      const source = ref("Sample data");
+      const error = ref("");
+      const activeTable = ref("incidents");
+      const statusFilter = ref("");
+      const query = ref("");
+      const selection = ref(recordKey("incidents", snapshot.value.incidents[0].id));
+      let importSequence = 0;
+
+      const index = computed(() => buildIndex(snapshot.value));
+      const selected = computed(() => index.value.byKey.get(selection.value));
+      const searching = computed(() => query.value.trim() !== "");
+      const totals = computed(() => ({
+        active: snapshot.value.incidents.filter(row => !terminalStates.has(row.state)).length,
+        waiting: snapshot.value.incidents.filter(row => row.state === "WAITING_APPROVAL").length,
+        resolved: snapshot.value.incidents.filter(row => row.state === "RESOLVED").length
+      }));
+      const visibleRows = computed(() => {
+        if (searching.value) {
+          const terms = query.value.toLowerCase().trim().split(/\s+/);
+          return index.value.entries.filter(entry => {
+            const text = (definitions[entry.table].label + " " + JSON.stringify(entry.record)).toLowerCase();
+            return terms.every(term => text.includes(term));
+          });
+        }
+        const rows = index.value.tables[activeTable.value];
+        if (activeTable.value !== "incidents" || !statusFilter.value) return rows;
+        return rows.filter(entry => statusFilter.value === "active" ?
+          !terminalStates.has(entry.status) : entry.status === statusFilter.value);
+      });
+
+      function childrenOf(entry, path) {
+        const grouped = new Map();
+        for (const child of index.value.children.get(entry.key) ?? []) {
+          if (path.includes(child.key)) continue;
+          if (!grouped.has(child.table)) {
+            grouped.set(child.table, { table: child.table, label: definitions[child.table].label, entries: [] });
+          }
+          grouped.get(child.table).entries.push(child);
+        }
+        return [...grouped.values()];
+      }
+
+      function referencesOf(entry) {
+        const links = Object.entries(relationships).map(([field, table]) => [table, entry.record[field]]);
+        if (Array.isArray(entry.record.resource_ids)) {
+          for (const id of entry.record.resource_ids) links.push(["resources", id]);
+        }
+        const targets = new Map();
+        for (const [table, id] of links) {
+          if (!validId(id)) continue;
+          const linked = index.value.byKey.get(recordKey(table, id));
+          if (linked && linked.key !== entry.key) targets.set(linked.key, linked);
+        }
+        return [...targets.values()];
+      }
+
+      function navigate(table, filter = "") {
+        activeTable.value = table;
+        statusFilter.value = filter;
+        query.value = "";
+        selection.value = visibleRows.value[0]?.key ?? null;
+      }
+
+      function open(entry) {
+        selection.value = entry.key;
+      }
+
+      async function importFile(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        event.target.value = "";
+        const sequence = ++importSequence;
+        error.value = "";
+        try {
+          const imported = normalize(JSON.parse(await file.text()));
+          if (sequence !== importSequence) return;
+          snapshot.value = imported;
+          source.value = file.name;
+          navigate(imported.incidents.length ? "incidents" :
+            Object.keys(imported).find(table => imported[table].length) ?? "incidents");
+        } catch (problem) {
+          if (sequence === importSequence) error.value = "Could not import the snapshot. " + problem.message;
+        }
+      }
+
+      function reset() {
+        importSequence += 1;
+        snapshot.value = normalize(sampleSnapshot);
+        source.value = "Sample data";
+        error.value = "";
+        navigate("incidents");
+      }
+
+      function download() {
+        const data = new Blob([JSON.stringify(snapshot.value, null, 2) + "\n"], { type: "application/json" });
+        const url = URL.createObjectURL(data);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "homelab-sre-records.json";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      return {
+        groups, definitions, states, snapshot, source, error, activeTable, statusFilter,
+        query, selection, selected, searching, totals, visibleRows, childrenOf, referencesOf,
+        navigate, open, importFile, reset, download, humanize, tone, formatDate
+      };
+    }
+  }).component("record-details", RecordDetails).mount("#app");
+  startup.remove();
+}
+
+if (typeof document !== "undefined") startDashboard();

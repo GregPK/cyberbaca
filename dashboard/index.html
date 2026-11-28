@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Homelab SRE · Records</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/vue@3.5.26/dist/vue.global.prod.js"></script>
+  <script defer src="sample-data.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div id="startup" class="startup" role="status">Loading the records dashboard…</div>
+  <noscript><p class="startup">Enable JavaScript to view the records dashboard.</p></noscript>
+  <div id="app" v-cloak>
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">⌁</span>
+        <div><strong>Homelab SRE</strong><small>Operations console</small></div>
+      </div>
+      <nav aria-label="Record types">
+        <div v-for="group in groups" :key="group.name" class="navigation-group">
+          <h2>{{ group.name }}</h2>
+          <button v-for="table in group.tables" :key="table"
+            :class="{active: table === activeTable}" :aria-current="table === activeTable ? 'page' : null"
+            @click="navigate(table)">
+            <span>{{ definitions[table].label }}</span><span class="nav-count">{{ snapshot[table].length }}</span>
+          </button>
+        </div>
+      </nav>
+      <a class="spec-link" href="../HOMELAB_SRE_SPEC.html">Project specification <span aria-hidden="true">↗</span></a>
+    </aside>
+
+    <main>
+      <header class="topbar">
+        <span class="source"><span class="source-dot"></span>{{ source }}</span>
+        <div class="top-actions">
+          <button v-if="source !== 'Sample data'" class="button secondary" @click="reset">Use sample data</button>
+          <button class="button secondary" @click="download">Export JSON</button>
+          <button class="button primary" @click="$refs.upload.click()">Import JSON</button>
+          <input ref="upload" type="file" accept=".json,application/json" hidden @change="importFile">
+        </div>
+      </header>
+
+      <div class="workspace">
+        <div v-if="error" class="notice error" role="alert">{{ error }}</div>
+        <div class="page-heading">
+          <h1>Records</h1>
+          <label class="global-search">
+            <span aria-hidden="true">⌕</span>
+            <input v-model="query" type="search" placeholder="Search all records…" aria-label="Search all records">
+          </label>
+        </div>
+
+        <div class="metrics" aria-label="Incident totals">
+          <button class="metric" @click="navigate('incidents')"><span>All incidents</span><strong>{{ snapshot.incidents.length }}</strong></button>
+          <button class="metric" @click="navigate('incidents', 'active')"><span>Active</span><strong>{{ totals.active }}</strong></button>
+          <button class="metric" @click="navigate('incidents', 'WAITING_APPROVAL')"><span>Awaiting approval</span><strong>{{ totals.waiting }}</strong></button>
+          <button class="metric" @click="navigate('incidents', 'RESOLVED')"><span>Resolved</span><strong>{{ totals.resolved }}</strong></button>
+        </div>
+
+        <div class="record-layout" :class="{'without-inspector': !selected}">
+          <section class="panel records" aria-labelledby="record-heading">
+            <div class="panel-header">
+              <div><h2 id="record-heading">{{ searching ? 'Search results' : definitions[activeTable].label }}</h2>
+                <span class="muted small">{{ visibleRows.length }} {{ visibleRows.length === 1 ? 'record' : 'records' }}</span>
+              </div>
+              <select v-if="activeTable === 'incidents' && !searching" v-model="statusFilter" aria-label="Filter by incident state">
+                <option value="">All states</option>
+                <option value="active">Active</option>
+                <option v-for="state in states" :key="state" :value="state">{{ humanize(state) }}</option>
+              </select>
+            </div>
+            <div v-if="visibleRows.length" class="table-wrap">
+              <table>
+                <thead><tr><th scope="col">Record</th><th scope="col">{{ searching ? 'Type' : 'State / type' }}</th><th scope="col">Updated (UTC)</th></tr></thead>
+                <tbody>
+                  <tr v-for="entry in visibleRows" :key="entry.key" :class="{selected: selected?.key === entry.key}">
+                    <td><button class="record-link" :aria-pressed="selected?.key === entry.key" @click="open(entry)">
+                      <span class="record-name">{{ entry.title }}</span><code>{{ entry.id }}</code>
+                    </button></td>
+                    <td><span class="status" :class="tone(entry.status)">{{ searching ? definitions[entry.table].singular : humanize(entry.status) }}</span></td>
+                    <td class="muted timestamp">{{ formatDate(entry.date) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p v-else class="empty">{{ searching ? 'No records match your search.' : 'No records in this view.' }}</p>
+          </section>
+
+          <aside v-if="selected" class="panel inspector" aria-labelledby="inspection-title">
+            <div class="panel-header inspector-header">
+              <div>
+                <span class="muted small">{{ definitions[selected.table].singular }} · <code>{{ selected.id }}</code></span>
+                <h2 id="inspection-title">{{ selected.title }}</h2>
+                <span class="status" :class="tone(selected.status)">{{ humanize(selected.status) }}</span>
+              </div>
+              <button class="close-button" aria-label="Close record details" @click="selection = null">×</button>
+            </div>
+            <record-details :key="selected.key" :entry="selected" :children-of="childrenOf" :references-of="referencesOf" @open="open"></record-details>
+          </aside>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <template id="record-details-template">
+    <div class="record-details">
+      <dl class="fields">
+        <template v-for="(value, field) in entry.record" :key="field">
+          <dt>{{ humanize(field) }}</dt>
+          <dd><pre v-if="value !== null && typeof value === 'object'">{{ JSON.stringify(value, null, 2) }}</pre><span v-else>{{ value ?? '—' }}</span></dd>
+        </template>
+      </dl>
+      <div v-if="references.length" class="related">
+        <h3>References</h3>
+        <div class="references">
+          <button v-for="reference in references" :key="reference.key" class="reference" @click="$emit('open', reference)">
+            {{ reference.title }} <code>{{ reference.id }}</code> <span aria-hidden="true">↗</span>
+          </button>
+        </div>
+      </div>
+      <div v-if="children.length" class="related">
+        <h3>Nested records</h3>
+        <section v-for="group in children" :key="group.table" class="nested-group">
+          <h4>{{ group.label }} <span>{{ group.entries.length }}</span></h4>
+          <details v-for="child in group.entries" :key="child.key">
+            <summary><span>{{ child.title }}</span><code>{{ child.id }}</code></summary>
+            <record-details :entry="child" :ancestors="path" :children-of="childrenOf" :references-of="referencesOf" @open="$emit('open', $event)"></record-details>
+          </details>
+        </section>
+      </div>
+    </div>
+  </template>
+</body>
+</html>
