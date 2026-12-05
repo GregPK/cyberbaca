@@ -1,0 +1,109 @@
+#!/usr/bin/env node
+import { randomUUID } from "node:crypto";
+import { mkdirSync, chmodSync } from "node:fs";
+import { userInfo } from "node:os";
+import { dirname, resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { parseArgs } from "node:util";
+import { scripted } from "./domain.ts";
+import { FixtureClient } from "./fixture-client.ts";
+import { makePiReasoner } from "./pi.ts";
+import { Runtime } from "./runtime.ts";
+import { Store } from "./store.ts";
+
+const help = `Usage: npm run --silent sre -- <command> [options]
+  run [--once] [--model scripted|pi]
+  incident trigger [--resource svc-app|svc-db] [--source manual] [--event-id ID] [--type unhealthy|unavailable]
+  incident list | show ID | cancel ID
+  action approve ID | reject ID
+  mutations enable | disable
+  snapshot
+  eval [--model scripted|pi] [--scenario NAME] [--variant all|baseline|structured|enhanced]
+Options: --db PATH, --fixture-url HTTP_ORIGIN
+Environment: SRE_DB, SRE_FIXTURE_URL, SRE_BROKER_TOKEN, SRE_PI_PROVIDER, SRE_PI_MODEL
+`;
+
+function print(value: unknown) { console.log(JSON.stringify(value, null, 2)); }
+
+async function main() {
+  const { positionals, values } = parseArgs({
+    options: {
+      db: { type: "string" }, "fixture-url": { type: "string" }, once: { type: "boolean" },
+      model: { type: "string", default: "scripted" }, resource: { type: "string", default: "svc-app" },
+      source: { type: "string", default: "manual" }, "event-id": { type: "string" },
+      type: { type: "string", default: "unhealthy" }, help: { type: "boolean", short: "h" },
+      variant: { type: "string", default: "all" }, scenario: { type: "string" }
+    },
+    allowPositionals: true
+  });
+  const [command, subcommand, id] = positionals;
+  if (values.help || !command) { console.log(help); return; }
+  if (!["scripted", "pi"].includes(values.model)) throw new Error("Unknown model mode");
+  if (command === "eval") {
+    const { evaluate } = await import("../evaluation/evaluate.ts");
+    print(await evaluate(values.model === "pi", values.variant, values.scenario));
+    return;
+  }
+  const database = resolve(values.db ?? process.env.SRE_DB ?? ".sre/runtime.sqlite");
+  mkdirSync(dirname(database), { mode: 0o700, recursive: true });
+  process.umask(0o077);
+  const fixture = new FixtureClient(values["fixture-url"] ?? process.env.SRE_FIXTURE_URL ?? "http://127.0.0.1:7640",
+    process.env.SRE_BROKER_TOKEN);
+  const store = new Store(database);
+  try {
+    chmodSync(database, 0o600);
+    const reasoner = command === "run" && values.model === "pi" ? await makePiReasoner() : scripted;
+    const runtime = new Runtime(store, fixture, reasoner);
+    if (command === "run") {
+      let stopping = false;
+      const stop = () => { stopping = true; };
+      process.once("SIGINT", stop);
+      process.once("SIGTERM", stop);
+      try {
+        while (!stopping) {
+          if (await runtime.tick()) continue;
+          if (values.once) break;
+          await sleep(250);
+        }
+      } finally {
+        process.removeListener("SIGINT", stop);
+        process.removeListener("SIGTERM", stop);
+      }
+    } else if (command === "incident" && subcommand === "trigger") {
+      print(runtime.ingest({
+        source: values.source, sourceId: values["event-id"] ?? randomUUID(),
+        resource: values.resource, type: values.type
+      }));
+    } else if (command === "incident" && subcommand === "list") {
+      print(store.snapshot().incidents);
+    } else if (command === "incident" && subcommand === "show" && id) {
+      const records = store.snapshot();
+      if (!records.incidents.some(row => row.id === id)) throw new Error("Incident not found");
+      const actionIds = new Set(records.action_attempts.filter(row => row.incident_id === id).map(row => row.id));
+      const hypothesisIds = new Set(records.hypotheses.filter(row => row.incident_id === id).map(row => row.id));
+      const eventIds = new Set(records.incident_events.filter(row => row.incident_id === id).map(row => row.event_id));
+      print(Object.fromEntries(Object.entries(records).map(([table, rows]) => [table,
+        rows.filter(row => row.incident_id === id || (table === "incidents" && row.id === id) ||
+          actionIds.has(row.action_attempt_id) || hypothesisIds.has(row.hypothesis_id) ||
+          (table === "events" && eventIds.has(row.id)))
+      ])));
+    } else if (command === "incident" && subcommand === "cancel" && id) {
+      runtime.cancel(id);
+    } else if (command === "action" && (subcommand === "approve" || subcommand === "reject") && id) {
+      runtime.approve(id, subcommand === "approve" ? "approved" : "denied", userInfo().username);
+    } else if (command === "mutations" && (subcommand === "enable" || subcommand === "disable")) {
+      runtime.setMutations(subcommand === "enable");
+    } else if (command === "snapshot") {
+      print(store.snapshot());
+    } else {
+      throw new Error("Unknown or incomplete command. Run with --help.");
+    }
+  } finally {
+    store.close();
+  }
+}
+
+main().catch(error => {
+  console.error(error instanceof Error ? error.message : "Unexpected CLI error");
+  process.exitCode = 1;
+});
