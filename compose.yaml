@@ -1,0 +1,60 @@
+services:
+  fixture:
+    build:
+      context: .
+      dockerfile: fixtures/compose/Dockerfile
+    environment:
+      SRE_BROKER_TOKEN: ${SRE_BROKER_TOKEN:?Set a fixture broker token}
+      SRE_EVAL_TOKEN: ${SRE_EVAL_TOKEN:?Set a distinct fixture evaluator token}
+      SRE_FIXTURE_BIND: 0.0.0.0
+    ports:
+      - "127.0.0.1:7640:7640"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:7640/ready').then(r=>r.json()).then(r=>{if(r.fixture!=='cyberbaca-v1')process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+  worker:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      target: worker
+    depends_on:
+      fixture:
+        condition: service_healthy
+        restart: true
+    network_mode: service:fixture
+    environment:
+      SRE_DB: /state/runtime.sqlite
+      SRE_BROKER_TOKEN: ${SRE_BROKER_TOKEN:?Set a fixture broker token}
+    volumes:
+      - state:/state
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      target: dashboard
+    ports:
+      - "127.0.0.1:7641:7641"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:7641/').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+volumes:
+  state:

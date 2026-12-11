@@ -1,0 +1,10 @@
+**
+!package.json
+!src/
+!src/**
+!dashboard/
+!dashboard/**
+!HOMELAB_SRE_SPEC.html
+!deploy/
+!deploy/Dockerfile
+!deploy/dashboard-server.mjs

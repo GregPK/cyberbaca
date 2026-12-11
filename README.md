@@ -1,0 +1,83 @@
+# Cyberbaca
+
+Cyberbaca implements the first end-to-end workflow in the [Homelab SRE specification](HOMELAB_SRE_SPEC.md). It can investigate fixture alerts, request approval for a fixture database restart, and verify recovery across worker restarts. The [records dashboard](dashboard/index.html) reads exported snapshots.
+
+## Offline evaluation
+
+Use Node.js 24 or newer. These commands do not need npm dependencies, model credentials, or Docker.
+
+```sh
+npm test
+npm run --silent sre -- eval > records-evaluation.json
+```
+
+The evaluation runs three diagnostic variants on five controlled faults. It also runs two operational trials with the durable runtime. To run one diagnostic scenario, pass `--scenario dependency_down`. Use `--variant baseline`, `--variant structured`, or `--variant enhanced` to choose one variant.
+
+The [recorded offline evaluation](evaluation/offline-results.json) contains the traces. Each diagnostic variant identified all five faults in one deterministic trial per scenario. The database outage resolved after one restart. The restart that left the app unhealthy escalated after one attempt. The test suite also kills real Node workers during a verification wait and immediately after an accepted dispatch. The offline baseline is a rule-based reference. Use the live evaluation to compare with Pi.
+
+## Isolated HTTP fixture
+
+Generate two temporary values for this demo. Use these credentials only for the fixture.
+
+```sh
+export SRE_BROKER_TOKEN="$(openssl rand -hex 24)"
+export SRE_EVAL_TOKEN="$(openssl rand -hex 24)"
+docker compose -f fixtures/compose/compose.yaml up --build -d
+```
+
+For a local process with no Docker, run `npm run fixture` instead. The fixture listens on loopback at port 7640. The dependency is a disposable SQLite database. The HTTP app, health probe, read-only diagnostics, and restart broker have separate routes. The restricted broker has one action. It cannot reach the Docker socket or the homelab.
+
+With the fixture running, check its initial health and inject the database outage. The injection route and ground-truth route require the separate evaluator token.
+
+```sh
+curl -fsS http://127.0.0.1:7640/health
+curl -fsS -X POST -H "Authorization: Bearer $SRE_EVAL_TOKEN" \
+  'http://127.0.0.1:7640/evaluate/scenario?name=dependency_down'
+```
+
+Run the operator commands. Set `SRE_DB` to a fresh local path for each demo. The injected-fault credential is unnecessary for the worker. Use an operator shell that has only the broker token.
+
+```sh
+npm run --silent sre -- incident trigger --event-id demo-alert-1
+npm run --silent sre -- run --once
+npm run --silent sre -- incident show INCIDENT_ID
+npm run --silent sre -- mutations enable
+npm run --silent sre -- action approve ACTION_ID
+npm run --silent sre -- run --once
+```
+
+Use the incident ID from `incident trigger` and the action ID from `incident show`. Each `run --once` processes due work and exits. After the final command, the journal contains a pending verification window. Run `npm run --silent sre -- run` to resume sampling. For the demo, stop that worker during the wait and start it again. The incident resolves after 30 seconds of continuous successful probes. A gap of more than two seconds resets the continuity count. The probe window must complete within 120 seconds of dispatch.
+
+Select `restart_without_recovery` on the same injection route to demonstrate a restart that repairs the database and leaves the application unhealthy. Use a fresh incident database for that trial. To stop the Compose fixture, run `docker compose -f fixtures/compose/compose.yaml down`.
+
+### Pi
+
+Install the pinned packages with `npm install`. Set `SRE_PI_PROVIDER` to `openai` or `anthropic` and set `SRE_PI_MODEL` to a model in that provider's Pi catalog. Supply the selected provider's API key in the process environment. Add `--model pi` to `run` for live model decisions.
+
+Use `npm run --silent sre -- eval --model pi --scenario dependency_down` for a matched live diagnostic comparison. All three variants get the same read-only diagnostics and model. The Pi agent core drives the baseline loop. Pi AI provides one decision at a time for the structured and enhanced variants. The operational trials use scripted decisions to check the runtime separately.
+
+## Dashboard
+
+Export the runtime records and import the file in the Vue dashboard.
+
+```sh
+npm run --silent sre -- snapshot > homelab-sre-records.json
+```
+
+Open [the dashboard](dashboard/index.html) and select **Import JSON**. The snapshot contains all 16 record tables. The dashboard loads Vue from a CDN.
+
+## Deploy to Dockge
+
+From a committed checkout, run `./deploy/dockge.sh`. It sends the committed stack files over SSH to `docker.dom`, generates fixture credentials on the host, and starts the `cyberbaca` project in `/opt/stacks/cyberbaca`. It checks that the stack path, containers, and state volume are available before creating the stack. The worker starts in scripted mode with mutations disabled and stores records in a named volume.
+
+Forward the loopback dashboard port to your machine with `ssh -N -L 7641:127.0.0.1:7641 docker.dom`. Then open `http://127.0.0.1:7641/`. Export a snapshot for the dashboard with `ssh docker.dom 'cd /opt/stacks/cyberbaca && docker compose exec -T worker node src/cli.ts snapshot' > homelab-sre-records.json`.
+
+## Action policy and scope
+
+The runtime stores alerts, evidence, approval bindings, job leases, and the action journal in SQLite. An approval binds to the action ID, contract version, target, argument digest, and expiry time. The CLI uses the local operating-system account as the approver. Restrict write access to the state file and its directory. The CLI sets owner-only permissions on the state file.
+
+The global mutation setting starts disabled. A worker checks the setting, current probes, evidence age, approval, hourly limit, and resource lock before it records dispatch intent. Model tools can request proposals and read fixed telemetry. They have no broker credentials or shell access. During crash recovery, the worker queries the broker receipt. It quarantines the lock and escalates if it cannot confirm dispatch. Quarantined resources require operator review before further actions.
+
+The first version uses manual alert ingestion and per-resource correlation. The fixture models crash loops, credential failures, DNS failures, and bad probes through controlled signals. It uses a local SQLite dependency for the restart and recovery cases. The scope of the evaluation comparison is read-only diagnosis. It measures the durable action workflow in separate trials. The runtime currently escalates denied, stale, and failed actions for operator follow-up.
+
+This workspace could validate the Compose configuration but could not contact the Docker daemon or bind network sockets. The npm registry was also unavailable, so the Pi adapters were not run live and an npm lockfile could not be generated. No homelab deployment was performed.
