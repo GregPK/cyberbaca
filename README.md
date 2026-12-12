@@ -90,6 +90,8 @@ The Dockge stack enables the `monitoring` profile. The monitor sends one HTTP GE
 
 Three consecutive failed checks open one incident. Three consecutive successful checks close it. A long gap resets the count. The incident includes the samples that triggered each transition. Import a runtime snapshot to inspect these records in the dashboard. The monitor has no model or broker credentials and only issues read-only probes.
 
+When a Homepage incident opens, the monitor checks the direct endpoint at `http://dom.dom:3000/` and reads the most recent container state. The Dockge-local `cyberbaca-homepage-state.timer` collects only the Homepage container state and start, stop, and observation times. It publishes these fields in `.homepage-telemetry/state.json`. The monitor mounts the directory read-only and has no access to the Docker socket. Old or missing container state leaves the relevant hypotheses inconclusive. To inspect the evidence and its links, expand **Hypotheses** in a newly opened incident.
+
 ```sh
 ssh docker.dom 'cd /opt/stacks/cyberbaca && docker compose exec -T monitor node src/cli.ts monitor status'
 ```

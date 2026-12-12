@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync, mkdtempSync, rmSync } from "node:fs";
+import { readFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -109,3 +109,56 @@ test("the monitor migration preserves fixture records in a v1 database", () => {
     } finally { store.close(); }
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });
+
+for (const scenario of ["stopped", "direct_healthy", "stale_state"] as const) {
+  test("Homepage hypotheses distinguish " + scenario + " and link supporting evidence", async t => {
+    const directory = mkdtempSync(join(tmpdir(), "cyberbaca-diagnosis-"));
+    const stateFile = join(directory, "state.json");
+    const upstream = "http://127.0.0.1:3000/";
+    const store = new Store(":memory:");
+    let time = start;
+    let directCalls = 0;
+    const wasStopped = scenario !== "direct_healthy";
+    const monitor = new HomepageMonitor(store, endpoint, () => time, { upstream, containerStatePath: stateFile });
+    const date = (timestamp: number) => new Date(timestamp).toISOString();
+    t.mock.method(globalThis, "fetch", async (url: URL, init: RequestInit) => {
+      assert.equal(init.redirect, "manual");
+      if (url.href === upstream) {
+        directCalls++;
+        assert.deepEqual(init.headers, { Host: "127.0.0.1" });
+        if (wasStopped) throw new Error("fixture refused connection");
+        return new Response(null, { status: 200 });
+      }
+      assert.equal(url.href, endpoint);
+      return new Response(null, { status: 502 });
+    });
+    try {
+      writeFileSync(stateFile, JSON.stringify({
+        state: wasStopped ? "exited" : "running",
+        started_at: date(start - 90_000),
+        finished_at: date(wasStopped ? start - 1000 : 0),
+        observed_at: date(scenario === "stale_state" ? start - 100_000 : start + 2 * monitorIntervalMs),
+        ignored: "must never be saved"
+      }));
+      for (let count = 0; count < 4; count++) { await monitor.poll(); time += monitorIntervalMs; }
+
+      const records = store.snapshot();
+      assert.equal(records.incidents.length, 1);
+      assert.equal(records.hypotheses.length, 3);
+      assert.equal(directCalls, 1);
+      assert.equal(records.action_attempts.length, 0);
+      assert.equal(records.jobs.length, 0);
+      const supported = records.hypotheses.filter(row => row.status === "supported");
+      if (scenario === "stale_state") {
+        assert.equal(supported.length, 0);
+      } else {
+        assert.equal(supported.length, 1);
+        assert.match(String(supported[0].claim), scenario === "stopped" ? /container was stopped/ : /responded directly/);
+        const link = records.hypothesis_evidence.find(row => row.hypothesis_id === supported[0].id && row.type === "supports");
+        const observation = records.evidence.find(row => row.id === link?.evidence_id);
+        assert.equal(observation?.source, scenario === "stopped" ? "homepage_container_state" : "homepage_upstream_http");
+      }
+      assert.ok(!JSON.stringify(records).includes("must never be saved"));
+    } finally { store.close(); rmSync(directory, { recursive: true, force: true }); }
+  });
+}

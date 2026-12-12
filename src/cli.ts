@@ -85,7 +85,10 @@ async function main() {
       } else if (subcommand === "run") {
         const endpoint = process.env.SRE_MONITOR_URL;
         if (!endpoint) throw new Error("Set SRE_MONITOR_URL to the Homepage endpoint");
-        const monitor = new HomepageMonitor(store, endpoint);
+        const monitor = new HomepageMonitor(store, endpoint, Date.now, {
+          upstream: process.env.SRE_MONITOR_UPSTREAM_URL,
+          containerStatePath: process.env.SRE_MONITOR_CONTAINER_STATE
+        });
         await runLoop(async () => {
           const sample = await monitor.poll();
           if (values.once) print(sample);

@@ -38,6 +38,7 @@ if [ -d "$stage" ]; then
   exit 1
 fi
 cd "$target"
+./deploy/install-homepage-collector.sh
 docker compose -p cyberbaca up --build -d --wait --wait-timeout 90
 docker compose -p cyberbaca exec -T worker node src/cli.ts snapshot >/dev/null
 docker compose -p cyberbaca ps

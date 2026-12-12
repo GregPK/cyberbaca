@@ -1,20 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { Store } from "./store.ts";
+import { httpEndpoint, probeHttp, readHomepageState, stateAtHttpCheck } from "./homepage-diagnostics.ts";
+import type { HttpSample as Sample } from "./homepage-diagnostics.ts";
 
 const resource = "svc-homepage";
 const correlation = "monitor:" + resource;
 const threshold = 3;
 export const monitorIntervalMs = 30_000;
-const timeoutMs = 5_000;
 const retention = 120;
-
-type Sample = {
-  timestamp: number;
-  endpoint: string;
-  http_status: number | null;
-  latency_ms: number;
-  outcome: "healthy" | "http_error" | "timeout" | "connection_error";
-};
+type Diagnostics = { upstream?: string; containerStatePath?: string };
+type HypothesisStatus = "supported" | "contradicted" | "inconclusive";
+type EvidenceLink = [id: string | null, relation: "supports" | "contradicts" | "examined"];
 
 type MonitorState = {
   endpoint: string;
@@ -39,39 +35,28 @@ export class HomepageMonitor {
   readonly endpoint: URL;
   readonly store: Store;
   readonly clock: () => number;
+  readonly upstream: URL | undefined;
+  readonly containerStatePath: string | undefined;
 
-  constructor(store: Store, endpoint: string, clock = Date.now) {
+  constructor(store: Store, endpoint: string, clock = Date.now, diagnostics: Diagnostics = {}) {
     this.store = store;
     this.clock = clock;
-    this.endpoint = new URL(endpoint);
-    if (!["http:", "https:"].includes(this.endpoint.protocol) || this.endpoint.username || this.endpoint.password ||
-        this.endpoint.search || this.endpoint.hash) {
-      throw new Error("SRE_MONITOR_URL must be an HTTP(S) URL without credentials, a query, or a fragment");
+    this.endpoint = httpEndpoint(endpoint);
+    this.upstream = diagnostics.upstream ? httpEndpoint(diagnostics.upstream) : undefined;
+    this.containerStatePath = diagnostics.containerStatePath;
+    if (this.upstream && this.upstream.hostname !== this.endpoint.hostname) {
+      throw new Error("The Homepage upstream must use the monitored hostname");
     }
   }
 
   async poll() {
-    const started = performance.now();
-    const timeout = AbortSignal.timeout(timeoutMs);
-    let status: number | null = null;
-    let outcome: Sample["outcome"];
-    try {
-      const response = await fetch(this.endpoint, {
-        method: "GET", redirect: "manual", signal: timeout, cache: "no-store"
-      });
-      status = response.status;
-      outcome = response.ok ? "healthy" : "http_error";
-      // The response body is neither stored nor sent to a model.
-      void response.body?.cancel().catch(() => undefined);
-    } catch {
-      outcome = timeout.aborted ? "timeout" : "connection_error";
+    const sample = await probeHttp(this.endpoint, this.clock);
+    const result = this.store.transaction(() => this.record(sample));
+    if (!result) return null;
+    if (result.diagnose && (this.upstream || this.containerStatePath)) {
+      await this.diagnose(result.diagnose, sample);
     }
-
-    const sample: Sample = {
-      timestamp: this.clock(), endpoint: this.endpoint.href, http_status: status,
-      latency_ms: Math.round(performance.now() - started), outcome
-    };
-    return this.store.transaction(() => this.record(sample));
+    return sample;
   }
 
   private record(sample: Sample) {
@@ -99,13 +84,71 @@ export class HomepageMonitor {
       this.store.run(`INSERT INTO incidents (id, correlation_key, resource_id, summary, severity, state, parent_incident_id, opened_at, updated_at)
         VALUES (?, ?, ?, 'Homepage HTTP check failed', 'medium', 'OPEN', ?, ?, ?)`, id, correlation, resource, previous?.id ?? null, now, now);
       this.transitionEvidence(id, now, "http_unhealthy", "Homepage health check failed");
+      return { diagnose: id };
     } else if (successes >= threshold && previous?.state === "OPEN") {
       const message = "Homepage passed three consecutive HTTP checks";
       this.store.run("UPDATE incidents SET state='RESOLVED', outcome=?, updated_at=?, version=version+1 WHERE id=?",
         message, now, previous.id);
       this.transitionEvidence(previous.id, now, "http_recovered", message);
     }
-    return sample;
+    return { diagnose: failures > 0 && previous?.state === "OPEN" && !this.hasDiagnosis(previous.id) ? previous.id : null };
+  }
+
+  private hasDiagnosis(incident: string) {
+    return this.store.get("SELECT id FROM audit_events WHERE incident_id=? AND type='homepage_diagnosed'", incident);
+  }
+
+  private async diagnose(incident: string, failed: Sample) {
+    const [upstream, container] = await Promise.all([
+      this.upstream ? probeHttp(this.upstream, this.clock, this.endpoint.hostname) : null,
+      readHomepageState(this.containerStatePath, failed.timestamp)
+    ]);
+    const observed = this.clock();
+    const state = stateAtHttpCheck(container, failed.timestamp);
+    this.store.transaction(() => {
+      const current = this.store.get<{ state: string; opened_at: number }>("SELECT state, opened_at FROM incidents WHERE id=?", incident);
+      if (current?.state !== "OPEN" || this.hasDiagnosis(incident)) return;
+      const proxyId = current.opened_at === failed.timestamp ? this.store.get<{ id: string }>(
+        "SELECT id FROM evidence WHERE incident_id=? AND source='homepage_http' ORDER BY rowid LIMIT 1", incident)!.id :
+        this.saveEvidence(incident, "Reverse-proxied HTTP check at diagnosis", "homepage_proxy_http",
+          { ...failed, timestamp: new Date(failed.timestamp).toISOString() }, failed.timestamp, observed);
+      const containerId = this.containerStatePath ? this.saveEvidence(incident, "Homepage container state", "homepage_container_state",
+        { sample: container, state_at_http_check: state }, container ? Date.parse(container.observed_at) : observed, observed) : null;
+      const upstreamId = upstream ? this.saveEvidence(incident, "Direct Homepage HTTP check", "homepage_upstream_http",
+        { ...upstream, timestamp: new Date(upstream.timestamp).toISOString() }, upstream.timestamp, observed) : null;
+
+      this.saveHypothesis(incident, "Homepage container was stopped during the failed proxy check",
+        state === "stopped" ? "supported" : state === "running" ? "contradicted" : "inconclusive", observed, proxyId,
+        [[containerId, state === "stopped" ? "supports" : state === "running" ? "contradicts" : "examined"]]);
+      const directFailed = upstream && upstream.outcome !== "healthy";
+      const runningAndFailed = state === "running" && directFailed;
+      this.saveHypothesis(incident, "Homepage was running but its direct endpoint failed",
+        runningAndFailed ? "supported" : state === "stopped" || upstream?.outcome === "healthy" ? "contradicted" : "inconclusive",
+        observed, proxyId, [
+          [containerId, state === "stopped" ? "contradicts" : runningAndFailed ? "supports" : "examined"],
+          [upstreamId, upstream?.outcome === "healthy" ? "contradicts" : runningAndFailed ? "supports" : "examined"]
+        ]);
+      this.saveHypothesis(incident, "Homepage responded directly after the reverse-proxied check failed",
+        upstream ? upstream.outcome === "healthy" ? "supported" : "contradicted" : "inconclusive", observed, proxyId,
+        [[upstreamId, upstream?.outcome === "healthy" ? "supports" : "contradicts"]]);
+      this.store.audit(observed, incident, "homepage_diagnosed", "Recorded read-only Homepage hypotheses");
+    });
+  }
+
+  private saveEvidence(incident: string, title: string, source: string, result: unknown, observed: number, collected: number) {
+    const id = randomUUID();
+    this.store.run(`INSERT INTO evidence (id, incident_id, title, source, result, observed_at, collected_at, provenance)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'Homepage monitor')`, id, incident, title, source, JSON.stringify(result), observed, collected);
+    return id;
+  }
+
+  private saveHypothesis(incident: string, claim: string, status: HypothesisStatus, now: number, proxy: string, evidence: EvidenceLink[]) {
+    const id = randomUUID();
+    this.store.run("INSERT INTO hypotheses VALUES (?, ?, ?, ?, ?)", id, incident, claim, status, now);
+    this.store.run("INSERT INTO hypothesis_evidence VALUES (?, ?, ?, 'context')", randomUUID(), id, proxy);
+    for (const [reference, relation] of evidence) {
+      if (reference) this.store.run("INSERT INTO hypothesis_evidence VALUES (?, ?, ?, ?)", randomUUID(), id, reference, relation);
+    }
   }
 
   private transitionEvidence(incident: string, now: number, type: string, title: string) {

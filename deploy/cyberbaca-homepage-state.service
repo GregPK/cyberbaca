@@ -1,0 +1,15 @@
+[Unit]
+Description=Publish read-only Homepage container state for Cyberbaca
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/stacks/cyberbaca/deploy/collect-homepage-state.sh
+TimeoutStartSec=10s
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
+ReadWritePaths=/opt/stacks/cyberbaca/.homepage-telemetry
