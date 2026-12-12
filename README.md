@@ -70,7 +70,7 @@ Open [the dashboard](dashboard/index.html) and select **Import JSON**. The snaps
 
 From a committed checkout, run `./deploy/dockge.sh`. It sends the committed stack files over SSH to `docker.dom`, generates fixture credentials on the host, and starts the `cyberbaca` project in `/opt/stacks/cyberbaca`. It checks that the stack path, containers, and state volume are available before creating the stack. The worker starts in scripted mode with mutations disabled and stores records in a named volume.
 
-Forward the loopback dashboard port to your machine with `ssh -N -L 7641:127.0.0.1:7641 docker.dom`. Then open `http://127.0.0.1:7641/`. Export a snapshot for the dashboard with `ssh docker.dom 'cd /opt/stacks/cyberbaca && docker compose exec -T worker node src/cli.ts snapshot' > homelab-sre-records.json`.
+Open `http://docker.dom:7641/` from the LAN. The dashboard listens on `192.168.1.16` without authentication and displays sample data until you import a snapshot. The fixture stays on loopback. Export a snapshot with `ssh docker.dom 'cd /opt/stacks/cyberbaca && docker compose exec -T worker node src/cli.ts snapshot' > homelab-sre-records.json`.
 
 ## Action policy and scope
 

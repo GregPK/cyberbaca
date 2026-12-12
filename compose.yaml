@@ -45,7 +45,7 @@ services:
       dockerfile: deploy/Dockerfile
       target: dashboard
     ports:
-      - "127.0.0.1:7641:7641"
+      - "${SRE_DASHBOARD_BIND:-127.0.0.1}:7641:7641"
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:7641/').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
       interval: 5s
