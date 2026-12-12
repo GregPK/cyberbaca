@@ -40,8 +40,8 @@ function parseProbe(raw: unknown, label: string): HttpProbe {
     hostHeader = url.host;
   }
   if (value.hostHeader !== undefined) {
-    if (typeof value.hostHeader !== "string" || !validHostHeader.test(value.hostHeader)) {
-      throw new Error(label + ".hostHeader must be a host name or IP, optionally with a port");
+    if (url.protocol !== "http:" || typeof value.hostHeader !== "string" || !validHostHeader.test(value.hostHeader)) {
+      throw new Error(label + ".hostHeader must be an HTTP host name or IP, optionally with a port");
     }
     hostHeader = value.hostHeader;
   }

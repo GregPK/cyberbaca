@@ -1,5 +1,6 @@
 import { constants } from "node:fs";
 import { open } from "node:fs/promises";
+import { request } from "node:http";
 import { join } from "node:path";
 import type { HttpProbe, MonitorTarget } from "./monitor-config.ts";
 
@@ -11,19 +12,35 @@ export type HttpSample = {
   outcome: "healthy" | "http_error" | "timeout" | "connection_error";
 };
 
+function probeVirtualHost(probe: HttpProbe, signal: AbortSignal): Promise<number> {
+  return new Promise((resolve, reject) => {
+    // Node's Fetch implementation can replace Host with the IP from the URL.
+    // Send an explicit HTTP request so the proxy receives the intended host.
+    const outgoing = request(probe.target, {
+      method: "GET", headers: { Host: probe.hostHeader!, "Cache-Control": "no-store" }, signal, agent: false
+    }, response => {
+      resolve(response.statusCode ?? 0);
+      response.destroy();
+    });
+    outgoing.once("error", reject);
+    outgoing.end();
+  });
+}
+
 export async function probeHttp(probe: HttpProbe, clock: () => number): Promise<HttpSample> {
   const began = performance.now();
   const timeout = AbortSignal.timeout(5000);
   let status: number | null = null;
   let outcome: HttpSample["outcome"];
   try {
-    const response = await fetch(probe.target, {
-      method: "GET", redirect: "manual", signal: timeout, cache: "no-store",
-      ...(probe.hostHeader ? { headers: { Host: probe.hostHeader } } : {})
-    });
-    status = response.status;
-    outcome = response.ok ? "healthy" : "http_error";
-    void response.body?.cancel().catch(() => undefined);
+    if (probe.hostHeader) {
+      status = await probeVirtualHost(probe, timeout);
+    } else {
+      const response = await fetch(probe.target, { method: "GET", redirect: "manual", signal: timeout, cache: "no-store" });
+      status = response.status;
+      void response.body?.cancel().catch(() => undefined);
+    }
+    outcome = status >= 200 && status < 300 ? "healthy" : "http_error";
   } catch {
     outcome = timeout.aborted ? "timeout" : "connection_error";
   }

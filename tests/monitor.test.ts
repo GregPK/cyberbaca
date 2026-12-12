@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createServer } from "node:http";
+import { once } from "node:events";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { Lab } from "../fixtures/lab.ts";
@@ -126,7 +128,7 @@ for (const scenario of ["stopped", "direct_healthy", "stale_state"] as const) {
     let directCalls = 0;
     const wasStopped = scenario !== "direct_healthy";
     const selector = { name: "homepage", project: "homepage", service: "homepage" };
-    const configured = targets({ ...service, upstream: { url: upstream, hostHeader: "127.0.0.1" }, container: selector });
+    const configured = targets({ ...service, upstream: { url: upstream }, container: selector });
     const monitor = new ServiceMonitor(store, configured[0], () => time);
     const lab = new Lab();
     const runtime = new Runtime(store, lab, {
@@ -137,7 +139,7 @@ for (const scenario of ["stopped", "direct_healthy", "stale_state"] as const) {
       assert.equal(init.redirect, "manual");
       if (url.href === upstream) {
         directCalls++;
-        assert.deepEqual(init.headers, { Host: "127.0.0.1" });
+        assert.equal(init.headers, undefined);
         if (wasStopped) throw new Error("fixture refused connection");
         return new Response(null, { status: 200 });
       }
@@ -188,15 +190,32 @@ test("one config can add a second monitored service and keep its failure streak 
   const store = new Store(":memory:");
   const lab = new Lab();
   let time = start;
-  const second = {
-    id: "svc-second", name: "Second service", probe: { url: "http://second.test/health", connectAddress: "127.0.0.2" },
-    upstream: { url: "http://second.test:3000/health", connectAddress: "127.0.0.2", hostHeader: "second.test" }
-  };
-  t.mock.method(globalThis, "fetch", async (url: URL, init: RequestInit) => {
-    if (url.hostname === "127.0.0.2") {
-      assert.deepEqual(init.headers, { Host: "second.test" });
-      return new Response(null, { status: url.port === "3000" ? 200 : 503 });
+  const hosts: (string | undefined)[] = [];
+  const server = createServer((request, response) => {
+    hosts.push(request.headers.host);
+    response.writeHead(request.url === "/upstream" ? 200 : 503).end();
+  });
+  t.after(() => {
+    server.close();
+    store.close();
+    lab.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+  server.listen(0, "127.0.0.1");
+  try { await once(server, "listening"); } catch (error) {
+    if (["EPERM", "EACCES"].includes((error as NodeJS.ErrnoException).code ?? "")) {
+      t.skip("Loopback sockets are unavailable");
+      return;
     }
+    throw error;
+  }
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const second = {
+    id: "svc-second", name: "Second service", probe: { url: "http://second.test:" + address.port + "/health", connectAddress: "127.0.0.1" },
+    upstream: { url: "http://second.test:" + address.port + "/upstream", connectAddress: "127.0.0.1", hostHeader: "second.test" }
+  };
+  t.mock.method(globalThis, "fetch", async (url: URL) => {
     assert.equal(url.href, endpoint);
     return new Response(null, { status: 200 });
   });
@@ -204,31 +223,33 @@ test("one config can add a second monitored service and keep its failure streak 
     await Promise.all((await read()).map(entry => new ServiceMonitor(store, entry, () => time).poll()));
     time += monitorIntervalMs;
   }
-  try {
-    writeFileSync(file, JSON.stringify({ services: [service] }));
-    await poll();
-    writeFileSync(file, JSON.stringify({ services: [service, second] }));
-    for (let count = 0; count < 3; count++) await poll();
-    assert.equal(monitorStatus(store, service.id).consecutive_successes, 4);
-    assert.equal(monitorStatus(store, second.id).consecutive_failures, 3);
-    const records = store.snapshot();
-    assert.equal(records.incidents.length, 1);
-    assert.equal(records.incidents[0].resource_id, second.id);
-    assert.ok(records.resources.some(row => row.id === second.id && row.name === second.name));
-    assert.equal(records.jobs[0].status, "queued");
-    const runtime = new Runtime(store, lab, scripted, { clock: () => time, readMonitorTargets: read });
-    assert.equal(await runtime.tick(), true);
-    const diagnosed = store.snapshot();
-    assert.equal(diagnosed.jobs[0].status, "done");
-    assert.match(String(diagnosed.hypotheses[0].claim), /Second service responded directly/);
-    assert.equal(diagnosed.hypotheses[0].status, "supported");
-    t.mock.method(console, "error", () => {});
-    writeFileSync(file, "{");
-    await poll();
-    assert.equal(monitorStatus(store, service.id).consecutive_successes, 5);
-    assert.equal(monitorStatus(store, second.id).consecutive_failures, 4);
-    assert.throws(() => targets(service, service), /duplicated/);
-  } finally { store.close(); lab.close(); rmSync(directory, { recursive: true, force: true }); }
+  writeFileSync(file, JSON.stringify({ services: [service] }));
+  await poll();
+  writeFileSync(file, JSON.stringify({ services: [service, second] }));
+  for (let count = 0; count < 3; count++) await poll();
+  assert.equal(monitorStatus(store, service.id).consecutive_successes, 4);
+  assert.equal(monitorStatus(store, second.id).consecutive_failures, 3);
+  const records = store.snapshot();
+  assert.equal(records.incidents.length, 1);
+  assert.equal(records.incidents[0].resource_id, second.id);
+  assert.ok(records.resources.some(row => row.id === second.id && row.name === second.name));
+  assert.equal(records.jobs[0].status, "queued");
+  const runtime = new Runtime(store, lab, scripted, { clock: () => time, readMonitorTargets: read });
+  assert.equal(await runtime.tick(), true);
+  const diagnosed = store.snapshot();
+  assert.equal(diagnosed.jobs[0].status, "done");
+  assert.match(String(diagnosed.hypotheses[0].claim), /Second service responded directly/);
+  assert.equal(diagnosed.hypotheses[0].status, "supported");
+  t.mock.method(console, "error", () => {});
+  writeFileSync(file, "{");
+  await poll();
+  assert.equal(monitorStatus(store, service.id).consecutive_successes, 5);
+  assert.equal(monitorStatus(store, second.id).consecutive_failures, 4);
+  assert.throws(() => targets(service, service), /duplicated/);
+  assert.deepEqual(hosts, [
+    "second.test:" + address.port, "second.test:" + address.port, "second.test:" + address.port,
+    "second.test", "second.test:" + address.port
+  ]);
 });
 
 test("recovery fences out service diagnostic writes after a worker loses its lease", async t => {
