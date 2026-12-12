@@ -19,6 +19,8 @@ export type Action = {
   id: string; incident_id: string; resource_id: string; contract: string; contract_version: number;
   arguments_digest: string; dispatch_status: string; idempotency_key: string; dispatched_at: number | null;
 };
+export type HypothesisStatus = "supported" | "contradicted" | "inconclusive";
+export type EvidenceLink = [id: string | null, relation: "supports" | "contradicts" | "examined" | "context"];
 
 export class Store {
   readonly db: DatabaseSync;
@@ -69,6 +71,24 @@ export class Store {
   audit(now: number, incident: string | null, type: string, title: string, action: string | null = null, details: unknown = null) {
     this.run("INSERT INTO audit_events VALUES (?, ?, ?, ?, ?, ?, ?)",
       randomUUID(), incident, action, type, title, details === null ? null : JSON.stringify(details), now);
+  }
+
+  saveEvidence(incident: string, title: string, source: string, result: unknown, observed: number, collected: number,
+    provenance: string, toolCall: string | null = null) {
+    const id = randomUUID();
+    this.run("INSERT INTO evidence VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      id, incident, toolCall, title, source, JSON.stringify(result), observed, collected, provenance);
+    return id;
+  }
+
+  saveHypothesis(incident: string, claim: string, status: HypothesisStatus, now: number, links: EvidenceLink[]) {
+    this.run(`INSERT INTO hypotheses VALUES (?, ?, ?, ?, ?) ON CONFLICT(incident_id,claim)
+      DO UPDATE SET status=excluded.status, updated_at=excluded.updated_at`, randomUUID(), incident, claim, status, now);
+    const hypothesis = this.get<{ id: string }>("SELECT id FROM hypotheses WHERE incident_id=? AND claim=?", incident, claim)!;
+    for (const [evidence, relation] of links) {
+      if (evidence) this.run("INSERT OR IGNORE INTO hypothesis_evidence VALUES (?, ?, ?, ?)",
+        randomUUID(), hypothesis.id, evidence, relation);
+    }
   }
 
   snapshot() {

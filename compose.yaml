@@ -32,8 +32,12 @@ services:
     environment:
       SRE_DB: /state/runtime.sqlite
       SRE_BROKER_TOKEN: ${SRE_BROKER_TOKEN:?Set a fixture broker token}
+      SRE_MONITOR_CONFIG: /etc/cyberbaca/monitors.json
+      SRE_MONITOR_TELEMETRY_DIR: /run/cyberbaca-monitor
     volumes:
       - state:/state
+      - ./config:/etc/cyberbaca:ro
+      - ./.monitor-telemetry:/run/cyberbaca-monitor:ro
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]
@@ -48,14 +52,10 @@ services:
     command: ["node", "src/cli.ts", "monitor", "run"]
     environment:
       SRE_DB: /state/runtime.sqlite
-      SRE_MONITOR_URL: ${SRE_MONITOR_URL:-http://dom.dom/}
-      SRE_MONITOR_UPSTREAM_URL: ${SRE_MONITOR_UPSTREAM_URL:-http://dom.dom:3000/}
-      SRE_MONITOR_CONTAINER_STATE: /run/cyberbaca-homepage/state.json
-    extra_hosts:
-      - "dom.dom=${SRE_MONITOR_HOST_IP:-192.168.1.16}"
+      SRE_MONITOR_CONFIG: /etc/cyberbaca/monitors.json
     volumes:
       - state:/state
-      - ./.homepage-telemetry:/run/cyberbaca-homepage:ro
+      - ./config:/etc/cyberbaca:ro
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]

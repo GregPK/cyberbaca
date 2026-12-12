@@ -1,0 +1,22 @@
+{
+  "services": [
+    {
+      "id": "svc-homepage",
+      "name": "Homepage",
+      "probe": {
+        "url": "http://dom.dom/",
+        "connectAddress": "192.168.1.16"
+      },
+      "upstream": {
+        "url": "http://dom.dom:3000/",
+        "connectAddress": "192.168.1.16",
+        "hostHeader": "dom.dom"
+      },
+      "container": {
+        "name": "homepage",
+        "project": "homepage",
+        "service": "homepage"
+      }
+    }
+  ]
+}

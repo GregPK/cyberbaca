@@ -7,14 +7,15 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { scripted } from "./domain.ts";
 import { FixtureClient } from "./fixture-client.ts";
-import { HomepageMonitor, monitorIntervalMs, monitorStatus } from "./monitor.ts";
+import { ServiceMonitor, monitorIntervalMs, monitorStatus } from "./monitor.ts";
+import { monitorConfigReader } from "./monitor-config.ts";
 import { makePiReasoner } from "./pi.ts";
 import { Runtime } from "./runtime.ts";
 import { Store } from "./store.ts";
 
 const help = `Usage: npm run --silent sre -- <command> [options]
   run [--once] [--model scripted|pi]
-  monitor run [--once] | status
+  monitor run [--once] | status [RESOURCE_ID]
   incident trigger [--resource svc-app|svc-db] [--source manual] [--event-id ID] [--type unhealthy|unavailable]
   incident list | show ID | cancel ID
   action approve ID | reject ID
@@ -23,7 +24,7 @@ const help = `Usage: npm run --silent sre -- <command> [options]
   auth login | logout
   eval [--model scripted|pi] [--scenario NAME] [--variant all|baseline|structured|enhanced]
 Options: --db PATH, --fixture-url HTTP_ORIGIN
-Environment: SRE_DB, SRE_FIXTURE_URL, SRE_BROKER_TOKEN, SRE_MONITOR_URL, SRE_PI_PROVIDER, SRE_PI_MODEL, SRE_PI_AUTH, OPENAI_API_KEY
+Environment: SRE_DB, SRE_FIXTURE_URL, SRE_BROKER_TOKEN, SRE_MONITOR_CONFIG, SRE_MONITOR_TELEMETRY_DIR, SRE_PI_PROVIDER, SRE_PI_MODEL, SRE_PI_AUTH, OPENAI_API_KEY
 `;
 
 function print(value: unknown) { console.log(JSON.stringify(value, null, 2)); }
@@ -79,19 +80,19 @@ async function main() {
   const store = new Store(database);
   try {
     chmodSync(database, 0o600);
+    const readMonitorTargets = monitorConfigReader(resolve(process.env.SRE_MONITOR_CONFIG ?? "config/monitors.json"));
     if (command === "monitor") {
       if (subcommand === "status") {
-        print(monitorStatus(store));
+        const targets = await readMonitorTargets();
+        if (id && !targets.some(target => target.id === id)) throw new Error("Monitor resource is not configured");
+        print(id ? monitorStatus(store, id) : targets.map(target => monitorStatus(store, target.id)));
       } else if (subcommand === "run") {
-        const endpoint = process.env.SRE_MONITOR_URL;
-        if (!endpoint) throw new Error("Set SRE_MONITOR_URL to the Homepage endpoint");
-        const monitor = new HomepageMonitor(store, endpoint, Date.now, {
-          upstream: process.env.SRE_MONITOR_UPSTREAM_URL,
-          containerStatePath: process.env.SRE_MONITOR_CONTAINER_STATE
-        });
         await runLoop(async () => {
-          const sample = await monitor.poll();
-          if (values.once) print(sample);
+          const targets = await readMonitorTargets();
+          const samples = await Promise.all(targets.map(async target => ({
+            resource: target.id, sample: await new ServiceMonitor(store, target).poll()
+          })));
+          if (values.once) print(samples);
           return false;
         }, monitorIntervalMs, values.once ?? false);
       } else {
@@ -100,7 +101,10 @@ async function main() {
       return;
     }
     const reasoner = command === "run" && values.model === "pi" ? await makePiReasoner() : scripted;
-    const runtime = new Runtime(store, fixture, reasoner);
+    const runtime = new Runtime(store, fixture, reasoner, {
+      readMonitorTargets,
+      monitorTelemetryDir: resolve(process.env.SRE_MONITOR_TELEMETRY_DIR ?? ".monitor-telemetry")
+    });
     if (command === "run") {
       await runLoop(() => runtime.tick(), 250, values.once ?? false);
     } else if (command === "incident" && subcommand === "trigger") {

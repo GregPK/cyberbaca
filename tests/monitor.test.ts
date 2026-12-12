@@ -5,11 +5,17 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { Lab } from "../fixtures/lab.ts";
-import { HomepageMonitor, monitorIntervalMs, monitorStatus } from "../src/monitor.ts";
+import { ServiceMonitor, monitorIntervalMs, monitorStatus } from "../src/monitor.ts";
 import { Store } from "../src/store.ts";
+import { monitorConfigReader, parseMonitorConfig } from "../src/monitor-config.ts";
+import { Runtime } from "../src/runtime.ts";
+import { scripted } from "../src/domain.ts";
 
 const start = 1_800_000_000_000;
 const endpoint = "http://127.0.0.1:7640/health";
+const service = { id: "svc-homepage", name: "Homepage", probe: { url: endpoint } };
+const targets = (...services: unknown[]) => parseMonitorConfig(JSON.stringify({ services }));
+const target = targets(service)[0];
 
 test("the Homepage monitor opens one incident and closes it after a sustained fixture recovery", async t => {
   const directory = mkdtempSync(join(tmpdir(), "cyberbaca-monitor-"));
@@ -17,7 +23,7 @@ test("the Homepage monitor opens one incident and closes it after a sustained fi
   let store = new Store(path);
   const lab = new Lab();
   let time = start;
-  let probe = new HomepageMonitor(store, endpoint, () => time);
+  let probe = new ServiceMonitor(store, target, () => time);
   t.mock.method(globalThis, "fetch", async (url: URL, init: RequestInit) => {
     assert.equal(url.href, endpoint);
     assert.equal(init.method, "GET");
@@ -39,7 +45,7 @@ test("the Homepage monitor opens one incident and closes it after a sustained fi
     // The failure streak survives a monitor process restart.
     store.close();
     store = new Store(path);
-    probe = new HomepageMonitor(store, endpoint, () => time);
+    probe = new ServiceMonitor(store, target, () => time);
     await sample();
     await sample();
     assert.equal(store.snapshot().incidents[0].state, "OPEN");
@@ -63,7 +69,7 @@ test("the Homepage monitor opens one incident and closes it after a sustained fi
     assert.deepEqual((records.evidence[1].result as { http_status: number }[]).map(sample => sample.http_status), [200, 200, 200]);
     assert.ok(!JSON.stringify(records).includes("must never be saved"));
     assert.equal(lab.groundTruth().restarts, 0);
-    assert.equal(monitorStatus(store).recent_samples[0].http_status, 200);
+    assert.equal(monitorStatus(store, service.id).recent_samples[0].http_status, 200);
   } finally {
     store.close();
     lab.close();
@@ -74,20 +80,20 @@ test("the Homepage monitor opens one incident and closes it after a sustained fi
 test("duplicate or stale observations cannot open an incident and redirects are not followed", async t => {
   const store = new Store(":memory:");
   let time = start;
-  const monitor = new HomepageMonitor(store, endpoint, () => time);
+  const monitor = new ServiceMonitor(store, target, () => time);
   t.mock.method(globalThis, "fetch", async (_url: URL, init: RequestInit) => {
     assert.equal(init.redirect, "manual");
     return new Response(null, { status: 302, headers: { Location: "http://untrusted.invalid/" } });
   });
   try {
     await Promise.all([monitor.poll(), monitor.poll()]);
-    assert.equal(monitorStatus(store).recent_samples.length, 1);
+    assert.equal(monitorStatus(store, service.id).recent_samples.length, 1);
     time += monitorIntervalMs;
     await monitor.poll();
     time += 3 * monitorIntervalMs;
     await monitor.poll();
-    assert.equal(monitorStatus(store).consecutive_failures, 1);
-    assert.equal(monitorStatus(store).recent_samples[0].http_status, 302);
+    assert.equal(monitorStatus(store, service.id).consecutive_failures, 1);
+    assert.equal(monitorStatus(store, service.id).recent_samples[0].http_status, 302);
     assert.equal(store.snapshot().incidents.length, 0);
   } finally { store.close(); }
 });
@@ -104,7 +110,7 @@ test("the monitor migration preserves fixture records in a v1 database", () => {
     const store = new Store(path);
     try {
       assert.equal(store.snapshot().events[0].id, "old-event");
-      assert.ok(store.snapshot().resources.some(row => row.id === "svc-homepage"));
+      assert.equal(monitorStatus(store, service.id).recent_samples.length, 0);
       assert.equal(store.get<{ user_version: number }>("PRAGMA user_version")?.user_version, 2);
     } finally { store.close(); }
   } finally { rmSync(directory, { recursive: true, force: true }); }
@@ -113,13 +119,19 @@ test("the monitor migration preserves fixture records in a v1 database", () => {
 for (const scenario of ["stopped", "direct_healthy", "stale_state"] as const) {
   test("Homepage hypotheses distinguish " + scenario + " and link supporting evidence", async t => {
     const directory = mkdtempSync(join(tmpdir(), "cyberbaca-diagnosis-"));
-    const stateFile = join(directory, "state.json");
+    const stateFile = join(directory, service.id + ".json");
     const upstream = "http://127.0.0.1:3000/";
     const store = new Store(":memory:");
     let time = start;
     let directCalls = 0;
     const wasStopped = scenario !== "direct_healthy";
-    const monitor = new HomepageMonitor(store, endpoint, () => time, { upstream, containerStatePath: stateFile });
+    const selector = { name: "homepage", project: "homepage", service: "homepage" };
+    const configured = targets({ ...service, upstream: { url: upstream, hostHeader: "127.0.0.1" }, container: selector });
+    const monitor = new ServiceMonitor(store, configured[0], () => time);
+    const lab = new Lab();
+    const runtime = new Runtime(store, lab, {
+      async decide() { assert.fail("HTTP-service jobs must not invoke fixture model decisions"); }
+    }, { clock: () => time, readMonitorTargets: async () => configured, monitorTelemetryDir: directory });
     const date = (timestamp: number) => new Date(timestamp).toISOString();
     t.mock.method(globalThis, "fetch", async (url: URL, init: RequestInit) => {
       assert.equal(init.redirect, "manual");
@@ -135,6 +147,7 @@ for (const scenario of ["stopped", "direct_healthy", "stale_state"] as const) {
     try {
       writeFileSync(stateFile, JSON.stringify({
         state: wasStopped ? "exited" : "running",
+        container_name: selector.name, project: selector.project, service: selector.service,
         started_at: date(start - 90_000),
         finished_at: date(wasStopped ? start - 1000 : 0),
         observed_at: date(scenario === "stale_state" ? start - 100_000 : start + 2 * monitorIntervalMs),
@@ -142,12 +155,17 @@ for (const scenario of ["stopped", "direct_healthy", "stale_state"] as const) {
       }));
       for (let count = 0; count < 4; count++) { await monitor.poll(); time += monitorIntervalMs; }
 
+      assert.equal(store.snapshot().hypotheses.length, 0);
+      assert.equal(store.snapshot().jobs[0].status, "queued");
+      assert.equal(await runtime.tick(), true);
+      assert.equal(await runtime.tick(), false);
       const records = store.snapshot();
       assert.equal(records.incidents.length, 1);
       assert.equal(records.hypotheses.length, 3);
       assert.equal(directCalls, 1);
       assert.equal(records.action_attempts.length, 0);
-      assert.equal(records.jobs.length, 0);
+      assert.equal(records.jobs[0].status, "done");
+      assert.equal(records.incidents[0].state, "INVESTIGATING");
       const supported = records.hypotheses.filter(row => row.status === "supported");
       if (scenario === "stale_state") {
         assert.equal(supported.length, 0);
@@ -156,9 +174,131 @@ for (const scenario of ["stopped", "direct_healthy", "stale_state"] as const) {
         assert.match(String(supported[0].claim), scenario === "stopped" ? /container was stopped/ : /responded directly/);
         const link = records.hypothesis_evidence.find(row => row.hypothesis_id === supported[0].id && row.type === "supports");
         const observation = records.evidence.find(row => row.id === link?.evidence_id);
-        assert.equal(observation?.source, scenario === "stopped" ? "homepage_container_state" : "homepage_upstream_http");
+        assert.equal(observation?.source, scenario === "stopped" ? "container_state" : "upstream_http");
       }
       assert.ok(!JSON.stringify(records).includes("must never be saved"));
-    } finally { store.close(); rmSync(directory, { recursive: true, force: true }); }
+    } finally { store.close(); lab.close(); rmSync(directory, { recursive: true, force: true }); }
   });
 }
+
+test("one config can add a second monitored service and keep its failure streak separate", async t => {
+  const directory = mkdtempSync(join(tmpdir(), "cyberbaca-monitor-config-"));
+  const file = join(directory, "monitors.json");
+  const read = monitorConfigReader(file);
+  const store = new Store(":memory:");
+  const lab = new Lab();
+  let time = start;
+  const second = {
+    id: "svc-second", name: "Second service", probe: { url: "http://second.test/health", connectAddress: "127.0.0.2" },
+    upstream: { url: "http://second.test:3000/health", connectAddress: "127.0.0.2", hostHeader: "second.test" }
+  };
+  t.mock.method(globalThis, "fetch", async (url: URL, init: RequestInit) => {
+    if (url.hostname === "127.0.0.2") {
+      assert.deepEqual(init.headers, { Host: "second.test" });
+      return new Response(null, { status: url.port === "3000" ? 200 : 503 });
+    }
+    assert.equal(url.href, endpoint);
+    return new Response(null, { status: 200 });
+  });
+  async function poll() {
+    await Promise.all((await read()).map(entry => new ServiceMonitor(store, entry, () => time).poll()));
+    time += monitorIntervalMs;
+  }
+  try {
+    writeFileSync(file, JSON.stringify({ services: [service] }));
+    await poll();
+    writeFileSync(file, JSON.stringify({ services: [service, second] }));
+    for (let count = 0; count < 3; count++) await poll();
+    assert.equal(monitorStatus(store, service.id).consecutive_successes, 4);
+    assert.equal(monitorStatus(store, second.id).consecutive_failures, 3);
+    const records = store.snapshot();
+    assert.equal(records.incidents.length, 1);
+    assert.equal(records.incidents[0].resource_id, second.id);
+    assert.ok(records.resources.some(row => row.id === second.id && row.name === second.name));
+    assert.equal(records.jobs[0].status, "queued");
+    const runtime = new Runtime(store, lab, scripted, { clock: () => time, readMonitorTargets: read });
+    assert.equal(await runtime.tick(), true);
+    const diagnosed = store.snapshot();
+    assert.equal(diagnosed.jobs[0].status, "done");
+    assert.match(String(diagnosed.hypotheses[0].claim), /Second service responded directly/);
+    assert.equal(diagnosed.hypotheses[0].status, "supported");
+    t.mock.method(console, "error", () => {});
+    writeFileSync(file, "{");
+    await poll();
+    assert.equal(monitorStatus(store, service.id).consecutive_successes, 5);
+    assert.equal(monitorStatus(store, second.id).consecutive_failures, 4);
+    assert.throws(() => targets(service, service), /duplicated/);
+  } finally { store.close(); lab.close(); rmSync(directory, { recursive: true, force: true }); }
+});
+
+test("recovery fences out service diagnostic writes after a worker loses its lease", async t => {
+  const store = new Store(":memory:");
+  const lab = new Lab();
+  let time = start;
+  let proxyHealthy = false;
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const direct = "http://127.0.0.1:3000/";
+  const configured = targets({ ...service, upstream: { url: direct } });
+  const monitor = new ServiceMonitor(store, configured[0], () => time);
+  const runtime = new Runtime(store, lab, scripted, { clock: () => time, readMonitorTargets: async () => configured });
+  t.mock.method(globalThis, "fetch", async (url: URL) => {
+    if (url.href === direct) {
+      started.resolve();
+      await release.promise;
+      return new Response(null, { status: 200 });
+    }
+    return new Response(null, { status: proxyHealthy ? 200 : 502 });
+  });
+  async function poll() { await monitor.poll(); time += monitorIntervalMs; }
+  try {
+    for (let n = 0; n < 3; n++) await poll();
+    const inFlight = runtime.tick();
+    await started.promise;
+    try {
+      proxyHealthy = true;
+      for (let n = 0; n < 3; n++) await poll();
+    } finally { release.resolve(); await inFlight; }
+    const records = store.snapshot();
+    assert.equal(records.incidents[0].state, "RESOLVED");
+    assert.equal(records.jobs[0].status, "done");
+    assert.equal(records.hypotheses.length, 0);
+  } finally { store.close(); lab.close(); }
+});
+
+test("the scheduler reclaims an interrupted service diagnosis and records its evidence once", async t => {
+  const store = new Store(":memory:");
+  const lab = new Lab();
+  let time = start;
+  let directCount = 0;
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const direct = "http://127.0.0.1:3000/";
+  const configured = targets({ ...service, upstream: { url: direct } });
+  const monitor = new ServiceMonitor(store, configured[0], () => time);
+  const options = { clock: () => time, readMonitorTargets: async () => configured };
+  t.mock.method(globalThis, "fetch", async (url: URL) => {
+    if (url.href !== direct) return new Response(null, { status: 502 });
+    directCount++;
+    if (directCount === 1) {
+      started.resolve();
+      await release.promise;
+    }
+    return new Response(null, { status: 200 });
+  });
+  try {
+    for (let n = 0; n < 3; n++) { await monitor.poll(); time += monitorIntervalMs; }
+    const interrupted = new Runtime(store, lab, scripted, options).tick();
+    await started.promise;
+    try {
+      time += 45_001;
+      assert.equal(await new Runtime(store, lab, scripted, options).tick(), true);
+    } finally { release.resolve(); await interrupted; }
+    const records = store.snapshot();
+    assert.equal(directCount, 2);
+    assert.equal(records.jobs[0].attempt_count, 2);
+    assert.equal(records.jobs[0].status, "done");
+    assert.equal(records.evidence.filter(row => row.source === "upstream_http").length, 1);
+    assert.equal(records.hypotheses.length, 1);
+  } finally { store.close(); lab.close(); }
+});

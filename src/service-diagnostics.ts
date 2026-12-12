@@ -1,5 +1,7 @@
 import { constants } from "node:fs";
 import { open } from "node:fs/promises";
+import { join } from "node:path";
+import type { HttpProbe, MonitorTarget } from "./monitor-config.ts";
 
 export type HttpSample = {
   timestamp: number;
@@ -9,24 +11,15 @@ export type HttpSample = {
   outcome: "healthy" | "http_error" | "timeout" | "connection_error";
 };
 
-export function httpEndpoint(value: string) {
-  const endpoint = new URL(value);
-  if (!["http:", "https:"].includes(endpoint.protocol) || endpoint.username || endpoint.password ||
-      endpoint.search || endpoint.hash) {
-    throw new Error("Monitor endpoints must use HTTP(S) without credentials, queries, or fragments");
-  }
-  return endpoint;
-}
-
-export async function probeHttp(endpoint: URL, clock: () => number, host?: string): Promise<HttpSample> {
+export async function probeHttp(probe: HttpProbe, clock: () => number): Promise<HttpSample> {
   const began = performance.now();
   const timeout = AbortSignal.timeout(5000);
   let status: number | null = null;
   let outcome: HttpSample["outcome"];
   try {
-    const response = await fetch(endpoint, {
+    const response = await fetch(probe.target, {
       method: "GET", redirect: "manual", signal: timeout, cache: "no-store",
-      ...(host ? { headers: { Host: host } } : {})
+      ...(probe.hostHeader ? { headers: { Host: probe.hostHeader } } : {})
     });
     status = response.status;
     outcome = response.ok ? "healthy" : "http_error";
@@ -35,7 +28,7 @@ export async function probeHttp(endpoint: URL, clock: () => number, host?: strin
     outcome = timeout.aborted ? "timeout" : "connection_error";
   }
   return {
-    timestamp: clock(), endpoint: endpoint.href, http_status: status,
+    timestamp: clock(), endpoint: probe.url.href, http_status: status,
     latency_ms: Math.round(performance.now() - began), outcome
   };
 }
@@ -53,10 +46,10 @@ function isTimestamp(value: unknown): value is string {
   return typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$/.test(value) && Number.isFinite(Date.parse(value));
 }
 
-export async function readHomepageState(path: string | undefined, at: number): Promise<ContainerSample | null> {
-  if (!path) return null;
+export async function readContainerState(target: MonitorTarget, directory: string | undefined, at: number): Promise<ContainerSample | null> {
+  if (!directory || !target.container) return null;
   try {
-    const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
+    const file = await open(join(directory, target.id + ".json"), constants.O_RDONLY | constants.O_NONBLOCK);
     let value;
     try {
       if (!(await file.stat()).isFile()) return null;
@@ -64,7 +57,8 @@ export async function readHomepageState(path: string | undefined, at: number): P
       if (bytesRead > 1024) return null;
       value = JSON.parse(buffer.toString("utf8", 0, bytesRead));
     } finally { await file.close(); }
-    if (!containerStates.includes(value.state) || !isTimestamp(value.started_at) ||
+    if (value.container_name !== target.container.name || value.project !== target.container.project ||
+        value.service !== target.container.service || !containerStates.includes(value.state) || !isTimestamp(value.started_at) ||
         !isTimestamp(value.finished_at) || !isTimestamp(value.observed_at) ||
         Math.abs(Date.parse(value.observed_at) - at) > 45_000) return null;
     return {
@@ -84,4 +78,18 @@ export function stateAtHttpCheck(container: ContainerSample | null, at: number):
   if (started <= at && finished <= started) return "running";
   if (finished > 0 && finished <= at && at < started) return "stopped";
   return "unknown";
+}
+
+export type ServiceDiagnosis = {
+  state: ReturnType<typeof stateAtHttpCheck>;
+  container: ContainerSample | null;
+  upstream: HttpSample | null;
+};
+
+export async function inspectService(target: MonitorTarget, directory: string | undefined, at: number, clock: () => number): Promise<ServiceDiagnosis> {
+  const [upstream, container] = await Promise.all([
+    target.upstream ? probeHttp(target.upstream, clock) : null,
+    readContainerState(target, directory, at)
+  ]);
+  return { upstream, container, state: stateAtHttpCheck(container, at) };
 }

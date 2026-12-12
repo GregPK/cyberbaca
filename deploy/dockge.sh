@@ -38,7 +38,7 @@ if [ -d "$stage" ]; then
   exit 1
 fi
 cd "$target"
-./deploy/install-homepage-collector.sh
+./deploy/install-container-collector.sh
 docker compose -p cyberbaca up --build -d --wait --wait-timeout 90
 docker compose -p cyberbaca exec -T worker node src/cli.ts snapshot >/dev/null
 docker compose -p cyberbaca ps
@@ -46,5 +46,5 @@ REMOTE
 )
 
 printf 'Deploying commit %s to docker.dom:/opt/stacks/cyberbaca\n' "$commit"
-git -C "$root" archive "$commit" -- compose.yaml package.json src fixtures dashboard deploy HOMELAB_SRE_SPEC.html |
+git -C "$root" archive "$commit" -- compose.yaml package.json src fixtures dashboard deploy config HOMELAB_SRE_SPEC.html |
   ssh -T -o BatchMode=yes docker.dom "$remote_command"

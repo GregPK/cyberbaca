@@ -1,5 +1,3 @@
-INSERT INTO resources VALUES ('svc-homepage', 'Homepage', 'service');
-
 CREATE TABLE monitor_state (
   resource_id TEXT PRIMARY KEY REFERENCES resources(id),
   endpoint TEXT NOT NULL,

@@ -84,17 +84,25 @@ From a committed checkout, run `./deploy/dockge.sh`. It sends the committed stac
 
 Open `http://docker.dom:7641/` from the LAN. The dashboard listens on `192.168.1.16` without authentication and displays sample data until you import a snapshot. The fixture stays on loopback. Export a snapshot with `ssh docker.dom 'cd /opt/stacks/cyberbaca && docker compose exec -T worker node src/cli.ts snapshot' > homelab-sre-records.json`.
 
-### Homepage monitor
+### Monitor a service from configuration
 
-The Dockge stack enables the `monitoring` profile. The monitor sends one HTTP GET to `http://dom.dom/` about every 30 seconds. Its container resolves `dom.dom` to the Dockge LAN address so that Nginx Proxy Manager receives the expected host name. A check passes if the response is HTTP 2xx. The monitor records the status, time to response headers, and sample time. It keeps the latest 120 samples.
+Add an entry under `services` in [config/monitors.json](config/monitors.json). Keep its `id` stable so its samples and incident history stay linked. Give it a display `name` and a `probe.url`. Add an optional `upstream.url` for direct HTTP checks and an optional `container` with the exact Docker `name`, Compose `project`, and Compose `service`.
 
-Three consecutive failed checks open one incident. Three consecutive successful checks close it. A long gap resets the count. The incident includes the samples that triggered each transition. Import a runtime snapshot to inspect these records in the dashboard. The monitor has no model or broker credentials and only issues read-only probes.
+The same monitor process checks all configured services about every 30 seconds. Add the entry to the deployed `/opt/stacks/cyberbaca/config/monitors.json` and the monitor picks it up on its next cycle. An optional HTTP `connectAddress` pins the connection to an IP while preserving the original hostname in the HTTP request. `hostHeader` can override that value for applications that require a specific host. Homepage demonstrates both forms.
 
-When a Homepage incident opens, the monitor checks the direct endpoint at `http://dom.dom:3000/` and reads the most recent container state. The Dockge-local `cyberbaca-homepage-state.timer` collects only the Homepage container state and start, stop, and observation times. It publishes these fields in `.homepage-telemetry/state.json`. The monitor mounts the directory read-only and has no access to the Docker socket. Old or missing container state leaves the relevant hypotheses inconclusive. To inspect the evidence and its links, expand **Hypotheses** in a newly opened incident.
+A check passes on HTTP 2xx. Three consecutive failures open one incident. Three consecutive successes close it. A long gap resets the count. The latest 120 samples for each resource include status, time to response headers, and sample time. The opening and recovery samples appear in the incident evidence.
+
+The Dockge stack uses one `cyberbaca-container-state.timer` for all configured Docker selectors. It publishes only matching container state and timestamps. The worker reads these samples from a read-only mount and has no Docker socket. Old or missing state leaves the relevant hypotheses inconclusive. The runtime schedules a read-only investigation job when a check with diagnostic inputs opens an incident.
 
 ```sh
-ssh docker.dom 'cd /opt/stacks/cyberbaca && docker compose exec -T monitor node src/cli.ts monitor status'
+ssh docker.dom 'cd /opt/stacks/cyberbaca && docker compose exec -T monitor node src/cli.ts monitor status svc-homepage'
 ```
+
+## How this fits the harness
+
+HTTP probes and the container-state collector are adapters. They can add resources and need not define their own investigation loop. The worker claims a persisted job, collects typed observations, and writes hypotheses and evidence only while its lease is valid. The fixture and monitored services share incident records, scheduler leases, evidence storage, and the dashboard export.
+
+The fixture also exercises model decisions, action approval, dispatch reconciliation, and independent verification. Live service diagnostics are currently deterministic and read-only. The next harness change is to expose the same typed service diagnostics to Pi and compare its decisions with the deterministic investigation using recorded or controlled failures.
 
 ## Action policy and scope
 
