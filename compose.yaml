@@ -39,6 +39,25 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
 
+  monitor:
+    profiles: [monitoring]
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      target: worker
+    command: ["node", "src/cli.ts", "monitor", "run"]
+    environment:
+      SRE_DB: /state/runtime.sqlite
+      SRE_MONITOR_URL: ${SRE_MONITOR_URL:-http://dom.dom/}
+    extra_hosts:
+      - "dom.dom=${SRE_MONITOR_HOST_IP:-192.168.1.16}"
+    volumes:
+      - state:/state
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
   dashboard:
     build:
       context: .

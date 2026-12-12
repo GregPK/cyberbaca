@@ -7,12 +7,14 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { scripted } from "./domain.ts";
 import { FixtureClient } from "./fixture-client.ts";
+import { HomepageMonitor, monitorIntervalMs, monitorStatus } from "./monitor.ts";
 import { makePiReasoner } from "./pi.ts";
 import { Runtime } from "./runtime.ts";
 import { Store } from "./store.ts";
 
 const help = `Usage: npm run --silent sre -- <command> [options]
   run [--once] [--model scripted|pi]
+  monitor run [--once] | status
   incident trigger [--resource svc-app|svc-db] [--source manual] [--event-id ID] [--type unhealthy|unavailable]
   incident list | show ID | cancel ID
   action approve ID | reject ID
@@ -21,10 +23,29 @@ const help = `Usage: npm run --silent sre -- <command> [options]
   auth login | logout
   eval [--model scripted|pi] [--scenario NAME] [--variant all|baseline|structured|enhanced]
 Options: --db PATH, --fixture-url HTTP_ORIGIN
-Environment: SRE_DB, SRE_FIXTURE_URL, SRE_BROKER_TOKEN, SRE_PI_PROVIDER, SRE_PI_MODEL, SRE_PI_AUTH, OPENAI_API_KEY
+Environment: SRE_DB, SRE_FIXTURE_URL, SRE_BROKER_TOKEN, SRE_MONITOR_URL, SRE_PI_PROVIDER, SRE_PI_MODEL, SRE_PI_AUTH, OPENAI_API_KEY
 `;
 
 function print(value: unknown) { console.log(JSON.stringify(value, null, 2)); }
+
+async function runLoop(work: () => Promise<boolean>, interval: number, once: boolean) {
+  const stopping = new AbortController();
+  const stop = () => stopping.abort();
+  process.once("SIGINT", stop);
+  process.once("SIGTERM", stop);
+  try {
+    while (!stopping.signal.aborted) {
+      if (await work()) continue;
+      if (once) break;
+      await sleep(interval, undefined, { signal: stopping.signal }).catch(error => {
+        if (error.name !== "AbortError") throw error;
+      });
+    }
+  } finally {
+    process.removeListener("SIGINT", stop);
+    process.removeListener("SIGTERM", stop);
+  }
+}
 
 async function main() {
   const { positionals, values } = parseArgs({
@@ -58,23 +79,27 @@ async function main() {
   const store = new Store(database);
   try {
     chmodSync(database, 0o600);
+    if (command === "monitor") {
+      if (subcommand === "status") {
+        print(monitorStatus(store));
+      } else if (subcommand === "run") {
+        const endpoint = process.env.SRE_MONITOR_URL;
+        if (!endpoint) throw new Error("Set SRE_MONITOR_URL to the Homepage endpoint");
+        const monitor = new HomepageMonitor(store, endpoint);
+        await runLoop(async () => {
+          const sample = await monitor.poll();
+          if (values.once) print(sample);
+          return false;
+        }, monitorIntervalMs, values.once ?? false);
+      } else {
+        throw new Error("Use monitor run or monitor status");
+      }
+      return;
+    }
     const reasoner = command === "run" && values.model === "pi" ? await makePiReasoner() : scripted;
     const runtime = new Runtime(store, fixture, reasoner);
     if (command === "run") {
-      let stopping = false;
-      const stop = () => { stopping = true; };
-      process.once("SIGINT", stop);
-      process.once("SIGTERM", stop);
-      try {
-        while (!stopping) {
-          if (await runtime.tick()) continue;
-          if (values.once) break;
-          await sleep(250);
-        }
-      } finally {
-        process.removeListener("SIGINT", stop);
-        process.removeListener("SIGTERM", stop);
-      }
+      await runLoop(() => runtime.tick(), 250, values.once ?? false);
     } else if (command === "incident" && subcommand === "trigger") {
       print(runtime.ingest({
         source: values.source, sourceId: values["event-id"] ?? randomUUID(),

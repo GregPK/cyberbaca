@@ -29,6 +29,7 @@ cd "$stage"
   printf 'SRE_BROKER_TOKEN=%s\n' "$(openssl rand -hex 24)"
   printf 'SRE_EVAL_TOKEN=%s\n' "$(openssl rand -hex 24)"
   printf 'SRE_DASHBOARD_BIND=192.168.1.16\n'
+  printf 'COMPOSE_PROFILES=monitoring\n'
 } > .env
 docker compose -p cyberbaca config --quiet
 mv -T --no-clobber "$stage" "$target"

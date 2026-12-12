@@ -30,8 +30,11 @@ export class Store {
       const current = this.get<{ user_version: number }>("PRAGMA user_version")!.user_version;
       if (current === 0) {
         this.db.exec(readFileSync(new URL("./schema.sql", import.meta.url), "utf8"));
-        this.db.exec("PRAGMA user_version=1");
-      } else if (current !== 1) {
+      }
+      if (current === 0 || current === 1) {
+        this.db.exec(readFileSync(new URL("./monitor-schema.sql", import.meta.url), "utf8"));
+        this.db.exec("PRAGMA user_version=2");
+      } else if (current !== 2) {
         throw new Error("Unsupported SQLite schema version");
       }
     });

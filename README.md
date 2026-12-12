@@ -84,6 +84,16 @@ From a committed checkout, run `./deploy/dockge.sh`. It sends the committed stac
 
 Open `http://docker.dom:7641/` from the LAN. The dashboard listens on `192.168.1.16` without authentication and displays sample data until you import a snapshot. The fixture stays on loopback. Export a snapshot with `ssh docker.dom 'cd /opt/stacks/cyberbaca && docker compose exec -T worker node src/cli.ts snapshot' > homelab-sre-records.json`.
 
+### Homepage monitor
+
+The Dockge stack enables the `monitoring` profile. The monitor sends one HTTP GET to `http://dom.dom/` about every 30 seconds. Its container resolves `dom.dom` to the Dockge LAN address so that Nginx Proxy Manager receives the expected host name. A check passes if the response is HTTP 2xx. The monitor records the status, time to response headers, and sample time. It keeps the latest 120 samples.
+
+Three consecutive failed checks open one incident. Three consecutive successful checks close it. A long gap resets the count. The incident includes the samples that triggered each transition. Import a runtime snapshot to inspect these records in the dashboard. The monitor has no model or broker credentials and only issues read-only probes.
+
+```sh
+ssh docker.dom 'cd /opt/stacks/cyberbaca && docker compose exec -T monitor node src/cli.ts monitor status'
+```
+
 ## Action policy and scope
 
 The runtime stores alerts, evidence, approval bindings, job leases, and the action journal in SQLite. An approval binds to the action ID, contract version, target, argument digest, and expiry time. The CLI uses the local operating-system account as the approver. Restrict write access to the state file and its directory. The CLI sets owner-only permissions on the state file.

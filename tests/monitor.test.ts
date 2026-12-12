@@ -1,0 +1,111 @@
+import assert from "node:assert/strict";
+import { readFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { test } from "node:test";
+import { Lab } from "../fixtures/lab.ts";
+import { HomepageMonitor, monitorIntervalMs, monitorStatus } from "../src/monitor.ts";
+import { Store } from "../src/store.ts";
+
+const start = 1_800_000_000_000;
+const endpoint = "http://127.0.0.1:7640/health";
+
+test("the Homepage monitor opens one incident and closes it after a sustained fixture recovery", async t => {
+  const directory = mkdtempSync(join(tmpdir(), "cyberbaca-monitor-"));
+  const path = join(directory, "runtime.sqlite");
+  let store = new Store(path);
+  const lab = new Lab();
+  let time = start;
+  let probe = new HomepageMonitor(store, endpoint, () => time);
+  t.mock.method(globalThis, "fetch", async (url: URL, init: RequestInit) => {
+    assert.equal(url.href, endpoint);
+    assert.equal(init.method, "GET");
+    assert.equal(init.redirect, "manual");
+    assert.equal(init.headers, undefined);
+    const signal = await lab.observe("health_check");
+    return Response.json({ signal, untrusted_body: "must never be saved" }, { status: signal === "passing" ? 200 : 503 });
+  });
+  async function sample() {
+    await probe.poll();
+    time += monitorIntervalMs;
+  }
+
+  try {
+    lab.inject("dependency_down");
+    await sample();
+    await sample();
+    assert.equal(store.snapshot().incidents.length, 0);
+    // The failure streak survives a monitor process restart.
+    store.close();
+    store = new Store(path);
+    probe = new HomepageMonitor(store, endpoint, () => time);
+    await sample();
+    await sample();
+    assert.equal(store.snapshot().incidents[0].state, "OPEN");
+    assert.equal(store.snapshot().incidents.length, 1);
+    assert.equal(store.snapshot().jobs.length, 0);
+    assert.equal(store.snapshot().action_attempts.length, 0);
+
+    lab.inject("healthy");
+    await sample();
+    await sample();
+    assert.equal(store.snapshot().incidents[0].state, "OPEN");
+    await sample();
+
+    const records = store.snapshot();
+    assert.equal(records.incidents.length, 1);
+    assert.equal(records.incidents[0].state, "RESOLVED");
+    assert.deepEqual(records.events.map(row => row.type), ["http_unhealthy", "http_recovered"]);
+    assert.equal(records.incident_events.length, 2);
+    assert.equal(records.evidence.length, 2);
+    assert.deepEqual((records.evidence[0].result as { http_status: number }[]).map(sample => sample.http_status), [503, 503, 503]);
+    assert.deepEqual((records.evidence[1].result as { http_status: number }[]).map(sample => sample.http_status), [200, 200, 200]);
+    assert.ok(!JSON.stringify(records).includes("must never be saved"));
+    assert.equal(lab.groundTruth().restarts, 0);
+    assert.equal(monitorStatus(store).recent_samples[0].http_status, 200);
+  } finally {
+    store.close();
+    lab.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("duplicate or stale observations cannot open an incident and redirects are not followed", async t => {
+  const store = new Store(":memory:");
+  let time = start;
+  const monitor = new HomepageMonitor(store, endpoint, () => time);
+  t.mock.method(globalThis, "fetch", async (_url: URL, init: RequestInit) => {
+    assert.equal(init.redirect, "manual");
+    return new Response(null, { status: 302, headers: { Location: "http://untrusted.invalid/" } });
+  });
+  try {
+    await Promise.all([monitor.poll(), monitor.poll()]);
+    assert.equal(monitorStatus(store).recent_samples.length, 1);
+    time += monitorIntervalMs;
+    await monitor.poll();
+    time += 3 * monitorIntervalMs;
+    await monitor.poll();
+    assert.equal(monitorStatus(store).consecutive_failures, 1);
+    assert.equal(monitorStatus(store).recent_samples[0].http_status, 302);
+    assert.equal(store.snapshot().incidents.length, 0);
+  } finally { store.close(); }
+});
+
+test("the monitor migration preserves fixture records in a v1 database", () => {
+  const directory = mkdtempSync(join(tmpdir(), "cyberbaca-v1-"));
+  const path = join(directory, "runtime.sqlite");
+  try {
+    const old = new DatabaseSync(path);
+    old.exec(readFileSync(new URL("../src/schema.sql", import.meta.url), "utf8"));
+    old.exec(`PRAGMA user_version=1;
+      INSERT INTO events VALUES ('old-event','manual','existing','unhealthy','svc-app',1800000000000)`);
+    old.close();
+    const store = new Store(path);
+    try {
+      assert.equal(store.snapshot().events[0].id, "old-event");
+      assert.ok(store.snapshot().resources.some(row => row.id === "svc-homepage"));
+      assert.equal(store.get<{ user_version: number }>("PRAGMA user_version")?.user_version, 2);
+    } finally { store.close(); }
+  } finally { rmSync(directory, { recursive: true, force: true }); }
+});
