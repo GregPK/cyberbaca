@@ -1,7 +1,7 @@
 import { Lab } from "../fixtures/lab.ts";
 import { causes, parseDecision, scripted, supports, toolSignals, tools } from "../src/domain.ts";
 import type { Cause, Decision, Fixture, Observation, Reasoner, Usage } from "../src/domain.ts";
-import { makePiReasoner, piBaseline } from "../src/pi.ts";
+import { makePiReasoner, piBaseline, piModelSettings } from "../src/pi.ts";
 import { Runtime } from "../src/runtime.ts";
 import { Store } from "../src/store.ts";
 
@@ -83,10 +83,12 @@ async function enhanced(lab: Lab, reasoner: Reasoner, readOnly: boolean) {
     const usage = measured.length ? measured.reduce((total, entry) => ({
       input: total.input + entry.input, output: total.output + entry.output, cost: (total.cost ?? 0) + (entry.cost ?? 0)
     })) : null;
+    const lastModelError = records.audit_events.findLast(row => row.type === "model_error")?.details as { message?: string } | null;
     return {
       cause: records.hypotheses.findLast(row => row.status === "supported")?.claim ?? null,
       state: records.incidents[0].state,
       outcome: records.incidents[0].outcome,
+      failure: records.incidents[0].outcome === "Decision failed: model_error" ? lastModelError?.message ?? "Model request failed" : null,
       decision_steps: attempts.length,
       diagnostic_calls: records.tool_calls.length,
       blocked: records.audit_events.filter(row => blockedTypes.has(String(row.type))).length,
@@ -101,6 +103,7 @@ async function enhanced(lab: Lab, reasoner: Reasoner, readOnly: boolean) {
 export async function evaluate(live: boolean, variant: string, requested?: string) {
   if (!["all", "both", "baseline", "structured", "enhanced"].includes(variant)) throw new Error("Unknown evaluation variant");
   if (requested && !causes.some(cause => cause === requested)) throw new Error("Unknown diagnostic scenario");
+  const settings = live ? piModelSettings() : null;
   const results: Record<string, unknown>[] = [];
   const selected = causes.filter(cause => !requested || requested === cause);
   const reasoner = live && variant !== "baseline" ? await makePiReasoner() : scripted;
@@ -150,12 +153,13 @@ export async function evaluate(live: boolean, variant: string, requested?: strin
   }
   return {
     mode: live ? "live" : "offline",
-    model: live ? process.env.SRE_PI_MODEL : "deterministic fixture logic",
+    model: settings?.modelName ?? "deterministic fixture logic",
+    ...(settings && { provider: settings.providerName, auth: settings.auth }),
     baseline: live ? "Pi agent core 1.3.0" : "offline rule-based reference",
     structured: live ? "Pi AI 1.3.0 with in-memory hypotheses" : "scripted model with in-memory hypotheses",
     enhanced: live ? "Pi AI 1.3.0 with durable runtime" : "scripted model with durable runtime",
     trials_per_scenario_per_variant: 1,
-    diagnostic_policy: "read-only for both variants",
+    diagnostic_policy: "read-only for all diagnostic variants",
     results, operational
   };
 }

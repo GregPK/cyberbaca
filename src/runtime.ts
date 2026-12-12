@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { parseDecision, supports, toolSignals } from "./domain.ts";
+import { ModelRequestFailure, parseDecision, supports, toolSignals } from "./domain.ts";
 import type { Cause, Decision, Fixture, Observation, Reasoner, Tool, Verification } from "./domain.ts";
 import { Store } from "./store.ts";
 import type { Action, Incident, Job } from "./store.ts";
@@ -207,8 +207,9 @@ export class Runtime {
     let response: Awaited<ReturnType<Reasoner["decide"]>>;
     try {
       response = await this.reasoner.decide(context);
-    } catch {
-      this.owned(job, now => this.retryDecision(job, now, "model_error", 2));
+    } catch (error) {
+      const failure = error instanceof ModelRequestFailure ? error : null;
+      this.owned(job, now => this.retryDecision(job, now, "model_error", failure?.retryable === false ? 0 : 2, failure?.message));
       return;
     }
     let decision: Decision;
@@ -254,8 +255,8 @@ export class Runtime {
     });
   }
 
-  private retryDecision(job: Job, now: number, type: string, maxRetries: number) {
-    this.store.audit(now, job.incident_id, type, "Decision rejected or unavailable");
+  private retryDecision(job: Job, now: number, type: string, maxRetries: number, message?: string) {
+    this.store.audit(now, job.incident_id, type, "Decision rejected or unavailable", null, message ? { message } : null);
     const { count } = this.store.get<{ count: number }>(
       "SELECT count(*) AS count FROM audit_events WHERE incident_id=? AND type=?", job.incident_id, type)!;
     if (count > maxRetries) this.finish(job, now, "ESCALATED", "Decision failed: " + type);

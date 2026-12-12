@@ -21,6 +21,15 @@ export type Usage = { input: number; output: number; cost?: number };
 export interface Reasoner {
   decide(context: Context): Promise<{ decision: unknown; usage?: Usage }>;
 }
+
+export class ModelRequestFailure extends Error {
+  readonly retryable: boolean;
+
+  constructor(message: string, retryable: boolean) {
+    super(message);
+    this.retryable = retryable;
+  }
+}
 export type Verification = { database: boolean; service: boolean; originalProbe: boolean };
 export interface Fixture {
   observe(tool: Tool): Promise<string>;

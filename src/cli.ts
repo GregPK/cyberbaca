@@ -18,9 +18,10 @@ const help = `Usage: npm run --silent sre -- <command> [options]
   action approve ID | reject ID
   mutations enable | disable
   snapshot
+  auth login | logout
   eval [--model scripted|pi] [--scenario NAME] [--variant all|baseline|structured|enhanced]
 Options: --db PATH, --fixture-url HTTP_ORIGIN
-Environment: SRE_DB, SRE_FIXTURE_URL, SRE_BROKER_TOKEN, SRE_PI_PROVIDER, SRE_PI_MODEL
+Environment: SRE_DB, SRE_FIXTURE_URL, SRE_BROKER_TOKEN, SRE_PI_PROVIDER, SRE_PI_MODEL, SRE_PI_AUTH, OPENAI_API_KEY
 `;
 
 function print(value: unknown) { console.log(JSON.stringify(value, null, 2)); }
@@ -39,6 +40,11 @@ async function main() {
   const [command, subcommand, id] = positionals;
   if (values.help || !command) { console.log(help); return; }
   if (!["scripted", "pi"].includes(values.model)) throw new Error("Unknown model mode");
+  if (command === "auth") {
+    const { chatgptAuth } = await import("./pi-auth.ts");
+    await chatgptAuth(subcommand);
+    return;
+  }
   if (command === "eval") {
     const { evaluate } = await import("../evaluation/evaluate.ts");
     print(await evaluate(values.model === "pi", values.variant, values.scenario));

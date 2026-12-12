@@ -52,9 +52,21 @@ Select `restart_without_recovery` on the same injection route to demonstrate a r
 
 ### Pi
 
-Install the pinned packages with `npm install`. Set `SRE_PI_PROVIDER` to `openai` or `anthropic` and set `SRE_PI_MODEL` to a model in that provider's Pi catalog. Supply the selected provider's API key in the process environment. Add `--model pi` to `run` for live model decisions.
+Install the pinned packages with `npm ci`. OpenAI is the default Pi provider, with `gpt-5.4-mini` as the default model. Supply `OPENAI_API_KEY` in the shell that runs the evaluation. The evaluation uses a local fixture and leaves the deployed worker in scripted mode. Set `SRE_PI_PROVIDER=anthropic` and `SRE_PI_MODEL` to select an Anthropic model, and supply its API key. Add `--model pi` to `run` for live model decisions.
 
 Use `npm run --silent sre -- eval --model pi --scenario dependency_down` for a matched live diagnostic comparison. All three variants get the same read-only diagnostics and model. The Pi agent core drives the baseline loop. Pi AI provides one decision at a time for the structured and enhanced variants. The operational trials use scripted decisions to check the runtime separately.
+
+### Sign in with ChatGPT
+
+Use the Pi OpenAI provider's browser sign-in to use an eligible ChatGPT plan. This mode defaults to `gpt-6.1-sol`. Set `SRE_PI_MODEL` to choose another model that your account supports. Run these commands on your workstation from the project directory.
+
+```sh
+npm run --silent sre -- auth login
+SRE_PI_AUTH=chatgpt npm run --silent sre -- eval --model pi --scenario dependency_down
+SRE_PI_AUTH=chatgpt npm run --silent sre -- eval --model pi --scenario bad_health_check
+```
+
+Open the printed link in your browser and choose to share your plan usage if prompted. Cyberbaca saves its sign-in separately in `~/.config/cyberbaca/auth.sqlite`, or under `$XDG_CONFIG_HOME` if set. Pi renews the token when necessary. The evaluation uses synthetic fixture observations and does not send requests to Dockge. Run `npm run --silent sre -- auth logout` to remove the saved sign-in. Usage depends on your plan and app controls.
 
 ## Dashboard
 
@@ -80,4 +92,4 @@ The global mutation setting starts disabled. A worker checks the setting, curren
 
 The first version uses manual alert ingestion and per-resource correlation. The fixture models crash loops, credential failures, DNS failures, and bad probes through controlled signals. It uses a local SQLite dependency for the restart and recovery cases. The scope of the evaluation comparison is read-only diagnosis. It measures the durable action workflow in separate trials. The runtime currently escalates denied, stale, and failed actions for operator follow-up.
 
-This workspace could validate the Compose configuration but could not contact the Docker daemon or bind network sockets. The npm registry was also unavailable, so the Pi adapters were not run live and an npm lockfile could not be generated. No homelab deployment was performed.
+The scripted stack runs on Dockge. The live Pi evaluation requires a provider credential and is a separate check.
