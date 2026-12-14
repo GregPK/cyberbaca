@@ -104,6 +104,7 @@ main { min-width: 0; }
 }
 .source { display: inline-flex; gap: .5rem; align-items: center; color: var(--muted); font-size: .83rem; overflow-wrap: anywhere; }
 .source-dot { width: .5rem; height: .5rem; flex: 0 0 auto; border-radius: 50%; background: #4671c2; }
+.source-dot.source-live { background: #16835d; }
 .top-actions { display: flex; flex-wrap: wrap; gap: .55rem; }
 .button { border: 1px solid var(--line); border-radius: .45rem; padding: .44rem .75rem; font-size: .83rem; font-weight: 620; }
 .primary { background: var(--blue); border-color: var(--blue); color: #fff; }

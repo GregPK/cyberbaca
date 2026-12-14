@@ -33,9 +33,10 @@
 
     <main>
       <header class="topbar">
-        <span class="source"><span class="source-dot"></span>{{ source }}</span>
+        <span class="source"><span class="source-dot" :class="{ 'source-live': liveLoaded && !liveStatus }"></span>{{ source }}</span>
         <div class="top-actions">
-          <button v-if="source !== 'Sample data'" class="button secondary" @click="reset">Use sample data</button>
+          <button v-if="liveAvailable && !liveEnabled" class="button secondary" @click="useLive">Use live records</button>
+          <button v-if="source !== 'Sample data' || liveEnabled" class="button secondary" @click="reset">Use sample data</button>
           <button class="button secondary" @click="download">Export JSON</button>
           <button class="button primary" @click="$refs.upload.click()">Import JSON</button>
           <input ref="upload" type="file" accept=".json,application/json" hidden @change="importFile">
@@ -44,6 +45,7 @@
 
       <div class="workspace">
         <div v-if="error" class="notice error" role="alert">{{ error }}</div>
+        <div v-if="liveStatus" class="notice" role="status">{{ liveStatus }}</div>
         <div class="page-heading">
           <h1>Records</h1>
           <label class="global-search">

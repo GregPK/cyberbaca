@@ -10,6 +10,7 @@ import { Lab } from "../fixtures/lab.ts";
 import type { Scenario } from "../fixtures/lab.ts";
 import { scripted } from "../src/domain.ts";
 import type { Fixture, Reasoner } from "../src/domain.ts";
+import { readLiveSnapshot } from "../src/records.ts";
 import { Runtime } from "../src/runtime.ts";
 import { Store } from "../src/store.ts";
 
@@ -69,6 +70,23 @@ test("snapshot contains all record types and evidence links point to recorded ob
     assert.ok(records.evidence.every(row => typeof row.result === "object"));
     assert.equal(lab.groundTruth().restarts, 0);
   } finally { store.close(); lab.close(); }
+});
+
+test("the dashboard reads a committed snapshot while the runtime has a write transaction", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cyberbaca-records-"));
+  const path = join(dir, "runtime.sqlite");
+  const { store, lab, runtime } = setup("dependency_down", path);
+  try {
+    trigger(runtime);
+    const snapshot = store.snapshot();
+    store.transaction(() => {
+      store.audit(start, null, "test", "Uncommitted audit event");
+      assert.deepEqual(readLiveSnapshot(path), snapshot);
+    });
+    const updated = readLiveSnapshot(path);
+    assert.deepEqual(updated, store.snapshot());
+    assert.equal(updated.audit_events.at(-1)?.title, "Uncommitted audit event");
+  } finally { store.close(); lab.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("verification resumes after SIGKILL during a wait without another model call", async () => {

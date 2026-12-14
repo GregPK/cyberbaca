@@ -161,7 +161,7 @@ function startDashboard() {
     return;
   }
 
-  const { computed, createApp, ref, shallowRef } = Vue;
+  const { computed, createApp, onMounted, onUnmounted, ref, shallowRef } = Vue;
   const RecordDetails = {
     template: "#record-details-template",
     props: { entry: Object, childrenOf: Function, referencesOf: Function, ancestors: { type: Array, default: () => [] } },
@@ -180,12 +180,18 @@ function startDashboard() {
     setup() {
       const snapshot = shallowRef(normalize(sampleSnapshot));
       const source = ref("Sample data");
+      const liveAvailable = /^https?:$/.test(location.protocol);
+      const liveEnabled = ref(liveAvailable);
+      const liveLoaded = ref(false);
+      const liveStatus = ref(liveAvailable ? "Connecting to live records…" : "");
       const error = ref("");
       const activeTable = ref("incidents");
       const statusFilter = ref("");
       const query = ref("");
       const selection = ref(recordKey("incidents", snapshot.value.incidents[0].id));
       let importSequence = 0;
+      let liveRequest;
+      let refreshTimer;
 
       const index = computed(() => buildIndex(snapshot.value));
       const selected = computed(() => index.value.byKey.get(selection.value));
@@ -246,6 +252,59 @@ function startDashboard() {
         selection.value = entry.key;
       }
 
+      async function refreshLive() {
+        if (!liveEnabled.value || liveRequest) return;
+        const request = new AbortController();
+        liveRequest = request;
+        try {
+          const response = await fetch("/api/records", {
+            cache: "no-store",
+            signal: AbortSignal.any([request.signal, AbortSignal.timeout(5000)])
+          });
+          if (!response.ok) throw new Error("Live records unavailable");
+          const records = normalize(await response.json());
+          if (liveRequest !== request) return;
+          snapshot.value = records;
+          source.value = "Live records";
+          liveStatus.value = "";
+          liveLoaded.value = true;
+          if (!selected.value) selection.value = visibleRows.value[0]?.key ?? null;
+        } catch {
+          if (liveRequest === request) {
+            liveStatus.value = liveLoaded.value ? "Refresh failed. Showing the last live snapshot." :
+              "Live records are unavailable. Retrying…";
+          }
+        } finally {
+          if (liveRequest === request) liveRequest = undefined;
+        }
+      }
+
+      function stopLive() {
+        liveEnabled.value = false;
+        liveLoaded.value = false;
+        liveStatus.value = "";
+        liveRequest?.abort();
+        liveRequest = undefined;
+      }
+
+      function useLive() {
+        importSequence += 1;
+        error.value = "";
+        liveEnabled.value = true;
+        liveStatus.value = "Connecting to live records…";
+        void refreshLive();
+      }
+
+      onMounted(() => {
+        if (!liveAvailable) return;
+        void refreshLive();
+        refreshTimer = setInterval(refreshLive, 15000);
+      });
+      onUnmounted(() => {
+        clearInterval(refreshTimer);
+        stopLive();
+      });
+
       async function importFile(event) {
         const file = event.target.files[0];
         if (!file) return;
@@ -255,6 +314,7 @@ function startDashboard() {
         try {
           const imported = normalize(JSON.parse(await file.text()));
           if (sequence !== importSequence) return;
+          stopLive();
           snapshot.value = imported;
           source.value = file.name;
           navigate(imported.incidents.length ? "incidents" :
@@ -266,6 +326,7 @@ function startDashboard() {
 
       function reset() {
         importSequence += 1;
+        stopLive();
         snapshot.value = normalize(sampleSnapshot);
         source.value = "Sample data";
         error.value = "";
@@ -283,9 +344,10 @@ function startDashboard() {
       }
 
       return {
-        groups, definitions, states, snapshot, source, error, activeTable, statusFilter,
+        groups, definitions, states, snapshot, source, liveAvailable, liveEnabled, liveLoaded, liveStatus,
+        error, activeTable, statusFilter,
         query, selection, selected, searching, totals, visibleRows, childrenOf, referencesOf,
-        navigate, open, importFile, reset, download, humanize, tone, formatDate
+        navigate, open, importFile, reset, useLive, download, humanize, tone, formatDate
       };
     }
   }).component("record-details", RecordDetails).mount("#app");

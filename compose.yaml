@@ -66,6 +66,10 @@ services:
       context: .
       dockerfile: deploy/Dockerfile
       target: dashboard
+    environment:
+      SRE_DB: /state/runtime.sqlite
+    volumes:
+      - state:/state:ro
     ports:
       - "${SRE_DASHBOARD_BIND:-127.0.0.1}:7641:7641"
     healthcheck:

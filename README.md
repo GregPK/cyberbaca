@@ -1,6 +1,6 @@
 # Cyberbaca
 
-Cyberbaca implements the first end-to-end workflow in the [Homelab SRE specification](HOMELAB_SRE_SPEC.md). It can investigate fixture alerts, request approval for a fixture database restart, and verify recovery across worker restarts. The [records dashboard](dashboard/index.html) reads exported snapshots.
+Cyberbaca implements the first end-to-end workflow in the [Homelab SRE specification](HOMELAB_SRE_SPEC.md). It can investigate fixture alerts, request approval for a fixture database restart, and verify recovery across worker restarts. The [records dashboard](dashboard/index.html) displays live records and saved snapshots.
 
 ## Offline evaluation
 
@@ -70,19 +70,21 @@ Open the printed link in your browser and choose to share your plan usage if pro
 
 ## Dashboard
 
-Export the runtime records and import the file in the Vue dashboard.
+The Compose dashboard reads the runtime SQLite database through a read-only mount. It refreshes every 15 seconds and displays the same 16 record tables as the CLI snapshot. Use **Import JSON** to view a saved snapshot, or **Use live records** to resume refreshes.
+
+To view a local snapshot, export the records and open [the dashboard](dashboard/index.html) directly in a browser.
 
 ```sh
 npm run --silent sre -- snapshot > homelab-sre-records.json
 ```
 
-Open [the dashboard](dashboard/index.html) and select **Import JSON**. The snapshot contains all 16 record tables. The dashboard loads Vue from a CDN.
+Select **Import JSON** and choose the exported file. The dashboard loads Vue from a CDN.
 
 ## Deploy to Dockge
 
 From a committed checkout, run `./deploy/dockge.sh`. It sends the committed stack files over SSH to `docker.dom`, generates fixture credentials on the host, and starts the `cyberbaca` project in `/opt/stacks/cyberbaca`. It checks that the stack path, containers, and state volume are available before creating the stack. The worker starts in scripted mode with mutations disabled and stores records in a named volume.
 
-Open `http://docker.dom:7641/` from the LAN. The dashboard listens on `192.168.1.16` without authentication and displays sample data until you import a snapshot. The fixture stays on loopback. Export a snapshot with `ssh docker.dom 'cd /opt/stacks/cyberbaca && docker compose exec -T worker node src/cli.ts snapshot' > homelab-sre-records.json`.
+Open `http://docker.dom:7641/` from the LAN. The dashboard and its live records are accessible on `192.168.1.16` without authentication. The fixture stays on loopback. Export a snapshot from the dashboard or run `ssh docker.dom 'cd /opt/stacks/cyberbaca && docker compose exec -T worker node src/cli.ts snapshot' > homelab-sre-records.json`.
 
 ### Monitor a service from configuration
 

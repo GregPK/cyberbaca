@@ -8,6 +8,8 @@ CMD ["node", "src/cli.ts", "run"]
 
 FROM node:24-alpine AS dashboard
 WORKDIR /workspace
+COPY package.json ./
+COPY src/records.ts src/
 COPY dashboard/ dashboard/
 COPY HOMELAB_SRE_SPEC.html .
 COPY deploy/dashboard-server.mjs deploy/
