@@ -102,7 +102,15 @@ ssh docker.dom 'cd /opt/stacks/cyberbaca && docker compose exec -T monitor node 
 
 HTTP probes and the container-state collector are adapters. They can add resources and need not define their own investigation loop. The worker claims a persisted job, collects typed observations, and writes hypotheses and evidence only while its lease is valid. The fixture and monitored services share incident records, scheduler leases, evidence storage, and the dashboard export.
 
-The fixture also exercises model decisions, action approval, dispatch reconciliation, and independent verification. Live service diagnostics are currently deterministic and read-only. The next harness change is to expose the same typed service diagnostics to Pi and compare its decisions with the deterministic investigation using recorded or controlled failures.
+The fixture also exercises model decisions, action approval, dispatch reconciliation, and independent verification. Read-only service investigation has a deterministic mode and a Pi mode. Both use the same container-state reader and direct HTTP probe. Pi selects a diagnostic or submits a conclusion. The worker saves a diagnostic result before the next decision and checks each citation against the incident's recorded evidence.
+
+Run the controlled comparison locally with a saved ChatGPT sign-in.
+
+```sh
+SRE_PI_AUTH=chatgpt npm run --silent sre -- eval-service --model pi
+```
+
+The evaluation covers a stopped container, a failed proxy with a healthy direct endpoint, and stale container state with a failing direct endpoint. It reports conclusions, evidence sources, diagnostic calls, and model calls for each variant. Omit `--model pi` to run only deterministic investigation. A local worker with the Pi dependencies can opt in to model-led service investigation with `run --service-model pi`. This setting is independent of `--model`, which selects the fixture investigator. The deployed Dockge worker uses deterministic service investigation.
 
 ## Action policy and scope
 

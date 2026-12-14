@@ -2,10 +2,12 @@ import { createHash, randomUUID } from "node:crypto";
 import { ModelRequestFailure, parseDecision, supports, toolSignals } from "./domain.ts";
 import type { Cause, Decision, Fixture, Observation, Reasoner, Tool, Verification } from "./domain.ts";
 import { Store } from "./store.ts";
-import type { Action, Incident, Job } from "./store.ts";
+import type { Action, EvidenceLink, Incident, Job } from "./store.ts";
 import type { MonitorTarget } from "./monitor-config.ts";
-import { inspectService } from "./service-diagnostics.ts";
-import type { HttpSample } from "./service-diagnostics.ts";
+import { inspectServiceTool, serviceObservation, toolsForService } from "./service-diagnostics.ts";
+import type { HttpSample, ServiceToolResult } from "./service-diagnostics.ts";
+import { parseServiceDecision, serviceHypotheses, validateServiceConclusion } from "./service-investigation.ts";
+import type { ServiceContext, ServiceObservation, ServiceReasoner, ServiceTool } from "./service-investigation.ts";
 
 const contract = Object.freeze({ name: "restart_database", version: 1, target: "svc-db" });
 const digest = createHash("sha256").update(JSON.stringify({ target: contract.target })).digest("hex");
@@ -24,7 +26,7 @@ const leaseMs = 45_000;
 const evidenceLifetime = 5 * 60_000;
 type Options = {
   clock?: () => number; approvalMs?: number; sustainedMs?: number; timeoutMs?: number; sampleMs?: number;
-  readMonitorTargets?: () => Promise<MonitorTarget[]>; monitorTelemetryDir?: string;
+  readMonitorTargets?: () => Promise<MonitorTarget[]>; monitorTelemetryDir?: string; serviceReasoner?: ServiceReasoner;
 };
 type Wait = { id: string; first_good_at: number | null; last_good_at: number | null; deadline: number; required_ms: number };
 
@@ -39,6 +41,7 @@ export class Runtime {
   readonly sampleMs: number;
   readonly readMonitorTargets: Options["readMonitorTargets"];
   readonly monitorTelemetryDir: string | undefined;
+  readonly serviceReasoner: ServiceReasoner | undefined;
 
   constructor(store: Store, fixture: Fixture, reasoner: Reasoner, options: Options = {}) {
     this.store = store;
@@ -51,6 +54,7 @@ export class Runtime {
     this.sampleMs = options.sampleMs ?? 1000;
     this.readMonitorTargets = options.readMonitorTargets;
     this.monitorTelemetryDir = options.monitorTelemetryDir;
+    this.serviceReasoner = options.serviceReasoner;
   }
 
   ingest(event: { source: string; sourceId: string; resource: string; type: string }): { id: string; duplicate: boolean } {
@@ -219,38 +223,155 @@ export class Runtime {
       return;
     }
 
-    const { state, container, upstream } = await inspectService(target, this.monitorTelemetryDir, sample.timestamp, this.clock);
+    if (this.serviceReasoner) {
+      await this.investigateServiceWithModel(job, target, sample, this.serviceReasoner);
+      return;
+    }
+    const progress = this.owned(job, now => this.loadServiceProgress(job, target, sample, now));
+    if (!progress) return;
+    const { proxy, available, observations } = progress;
+    const remaining = available.filter(tool => !observations.some(observation => observation.tool === tool));
+    const results = await Promise.all(remaining.map(tool =>
+      inspectServiceTool(tool, target, this.monitorTelemetryDir, proxy.timestamp, this.clock)));
     this.owned(job, now => {
-      // Recovery or cancellation clears the lease, fencing out results collected during the transition.
-      const id = incident.id;
-      const proxy = this.store.saveEvidence(id, "Monitored HTTP check at diagnosis", "monitored_http",
-        { ...sample, timestamp: new Date(sample.timestamp).toISOString() }, sample.timestamp, now, "HTTP monitor");
-      const containerId = target.container ? this.store.saveEvidence(id, target.name + " container state", "container_state",
-        { selector: target.container, sample: container, state_at_http_check: state },
-        container ? Date.parse(container.observed_at) : now, now, "Scoped container state") : null;
-      const upstreamId = upstream ? this.store.saveEvidence(id, "Direct " + target.name + " HTTP check", "upstream_http",
-        { ...upstream, timestamp: new Date(upstream.timestamp).toISOString() }, upstream.timestamp, now, "Direct HTTP probe") : null;
-
-      if (target.container) {
-        this.store.saveHypothesis(id, target.name + " container was stopped during the failed check",
-          state === "stopped" ? "supported" : state === "running" ? "contradicted" : "inconclusive", now,
-          [[proxy, "context"], [containerId, state === "stopped" ? "supports" : state === "running" ? "contradicts" : "examined"]]);
+      for (const result of results) {
+        const call = randomUUID();
+        this.store.run("INSERT INTO tool_calls VALUES (?, ?, ?, ?, 'completed', ?, ?)",
+          call, incident.id, result.tool, result.tool, result.duration, now);
+        const evidence = this.saveServiceEvidence(incident.id, call, result, now);
+        const observation = serviceObservation(evidence, result.tool, result.result);
+        if (observation) observations.push(observation);
       }
-      if (upstream) {
-        const directHealthy = upstream.outcome === "healthy";
-        if (target.container) {
-          const runningAndFailed = state === "running" && !directHealthy;
-          this.store.saveHypothesis(id, target.name + " was running but its direct endpoint failed",
-            runningAndFailed ? "supported" : state === "stopped" || directHealthy ? "contradicted" : "inconclusive",
-            now, [[proxy, "context"], [containerId, state === "stopped" ? "contradicts" : runningAndFailed ? "supports" : "examined"],
-              [upstreamId, directHealthy ? "contradicts" : runningAndFailed ? "supports" : "examined"]]);
-        }
-        this.store.saveHypothesis(id, target.name + " responded directly after the monitored check failed",
-          directHealthy ? "supported" : "contradicted", now, [[proxy, "context"], [upstreamId, directHealthy ? "supports" : "contradicts"]]);
+      const hypotheses = serviceHypotheses(target.name, observations, available);
+      for (const hypothesis of hypotheses) {
+        this.store.saveHypothesis(incident.id, hypothesis.claim, hypothesis.status, now, [[proxy.id, "context"], ...hypothesis.links]);
       }
-      this.store.audit(now, id, "service_diagnosed", "Recorded read-only service hypotheses");
+      const supported = hypotheses.find(hypothesis => hypothesis.status === "supported");
+      const evidence = supported ? supported.links.filter(([id, relation]) => id && relation === "supports").map(([id]) => id) :
+        observations.map(entry => entry.id);
+      this.store.audit(now, incident.id, "service_diagnosed", "Recorded read-only service hypotheses", null,
+        { cause: supported?.cause ?? "inconclusive", evidence });
       this.complete(job);
     });
+  }
+
+  private saveMonitoredCheck(incident: string, sample: HttpSample, now: number, configFingerprint?: string) {
+    const prior = this.store.get<{ id: string; observed_at: number; result: string }>(
+      "SELECT id, observed_at, result FROM evidence WHERE incident_id=? AND source='monitored_http'", incident);
+    if (prior) {
+      const saved = JSON.parse(prior.result);
+      return { id: prior.id, timestamp: prior.observed_at, httpStatus: saved.http_status as number | null,
+        configFingerprint: saved.config_fingerprint as string | undefined };
+    }
+    const id = this.store.saveEvidence(incident, "Monitored HTTP check at diagnosis", "monitored_http",
+      { ...sample, timestamp: new Date(sample.timestamp).toISOString(), config_fingerprint: configFingerprint },
+      sample.timestamp, now, "HTTP monitor");
+    return { id, timestamp: sample.timestamp, httpStatus: sample.http_status, configFingerprint };
+  }
+
+  private saveServiceEvidence(id: string, call: string, result: ServiceToolResult, now: number) {
+    return this.store.saveEvidence(id, result.title, result.tool, result.result, result.observed, now, result.provenance, call);
+  }
+
+  private loadServiceProgress(job: Job, target: MonitorTarget, sample: HttpSample, now: number) {
+    const id = job.incident_id;
+    this.store.run("UPDATE tool_calls SET status='interrupted', fingerprint=id WHERE incident_id=? AND status='running'", id);
+    const fingerprint = createHash("sha256").update(JSON.stringify(target)).digest("hex");
+    const proxy = this.saveMonitoredCheck(id, sample, now, fingerprint);
+    if (proxy.configFingerprint !== fingerprint) {
+      this.endServiceInvestigation(job, now, "Service configuration changed during the investigation");
+      return;
+    }
+    const available = toolsForService(target);
+    const observations = this.store.all<{ id: string; source: ServiceTool; result: string }>(
+      "SELECT id, source, result FROM evidence WHERE incident_id=? AND source IN ('container_state','upstream_http') ORDER BY rowid", id)
+      .filter(row => available.includes(row.source))
+      .flatMap(row => {
+        const observation = serviceObservation(row.id, row.source, JSON.parse(row.result));
+        return observation ? [observation] : [];
+      });
+    return { proxy, available, observations };
+  }
+
+  private async investigateServiceWithModel(job: Job, target: MonitorTarget, sample: HttpSample, reasoner: ServiceReasoner) {
+    const id = job.incident_id;
+    const step = this.owned(job, now => {
+      const progress = this.loadServiceProgress(job, target, sample, now);
+      if (!progress) return;
+      if (!this.spend(id, "model_calls", 1, now) || !this.spend(id, "input_tokens", 4000, now) || !this.spend(id, "output_tokens", 512, now)) {
+        this.endServiceInvestigation(job, now, "Model budget exhausted");
+        return;
+      }
+      const { proxy, available, observations } = progress;
+      const previous = this.store.get<{ type: string; title: string }>(`SELECT type, title FROM audit_events
+        WHERE incident_id=? AND type IN ('service_decision_rejected','service_model_decision') ORDER BY rowid DESC LIMIT 1`, id);
+      const feedback = previous?.type === "service_decision_rejected" ? previous.title : undefined;
+      const context: ServiceContext = { monitoredHttpStatus: proxy.httpStatus, available, observations, feedback };
+      return { context, proxy };
+    });
+    if (!step) return;
+    const { context, proxy } = step;
+    let response: Awaited<ReturnType<ServiceReasoner["decide"]>>;
+    try {
+      response = await reasoner.decide(structuredClone(context));
+    } catch (error) {
+      const failure = error instanceof ModelRequestFailure ? error : null;
+      this.owned(job, now => this.retryServiceDecision(job, now, "service_model_error",
+        failure?.message ?? "Model request failed", failure?.retryable === false ? 0 : 2));
+      return;
+    }
+
+    const decision = parseServiceDecision(response?.decision);
+    const call = this.owned(job, now => {
+      this.store.audit(now, id, "service_model_decision", decision?.kind ?? "Invalid service decision", null, { usage: response?.usage });
+      if (!decision) {
+        this.retryServiceDecision(job, now, "service_decision_rejected", "Invalid diagnostic decision", 1);
+      } else if (decision.kind === "conclude_service") {
+        if (!validateServiceConclusion(decision, context)) {
+          this.retryServiceDecision(job, now, "service_decision_rejected", "Conclusion lacks matching evidence from this investigation", 1);
+          return;
+        }
+        const hypothesis = serviceHypotheses(target.name, context.observations, context.available)
+          .find(row => row.cause === decision.cause);
+        this.store.saveHypothesis(id, hypothesis?.claim ?? "Available evidence does not establish a cause",
+          hypothesis ? "supported" : "inconclusive", now, [[proxy.id, "context"], ...decision.evidence.map((reference): EvidenceLink => {
+            const relation = hypothesis?.links.find(([evidence]) => evidence === reference)?.[1];
+            return [reference, relation === "supports" ? "supports" : "examined"];
+          })]);
+        this.store.audit(now, id, "service_diagnosed", "Recorded evidence-checked service conclusion", null,
+          { cause: decision.cause, evidence: decision.evidence });
+        this.complete(job);
+      } else if (!context.available.includes(decision.tool) || context.observations.some(row => row.tool === decision.tool)) {
+        this.retryServiceDecision(job, now, "service_decision_rejected", "Diagnostic is unavailable or already recorded", 1);
+      } else if (!this.spend(id, "diagnostic_calls", 1, now)) {
+        this.endServiceInvestigation(job, now, "Diagnostic budget exhausted");
+      } else {
+        const callId = randomUUID();
+        this.store.run("INSERT INTO tool_calls VALUES (?, ?, ?, ?, 'running', NULL, ?)",
+          callId, id, decision.tool, decision.tool, now);
+        return { id: callId, tool: decision.tool };
+      }
+    });
+    if (!call) return;
+    const result = await inspectServiceTool(call.tool, target, this.monitorTelemetryDir, proxy.timestamp, this.clock);
+    this.owned(job, now => {
+      this.store.run("UPDATE tool_calls SET status='completed', duration_ms=? WHERE id=?", result.duration, call.id);
+      this.saveServiceEvidence(id, call.id, result, now);
+      this.schedule(job, job.continuation, now);
+    });
+  }
+
+  private retryServiceDecision(job: Job, now: number, type: string, reason: string, retries: number) {
+    this.store.audit(now, job.incident_id, type, reason);
+    const attempts = this.store.get<{ count: number }>(
+      "SELECT count(*) AS count FROM audit_events WHERE incident_id=? AND type=?", job.incident_id, type)!.count;
+    if (attempts > retries) this.endServiceInvestigation(job, now, reason);
+    else this.schedule(job, job.continuation, now + (type === "service_model_error" ? 1000 * 2 ** (attempts - 1) : 0));
+  }
+
+  private endServiceInvestigation(job: Job, now: number, reason: string) {
+    this.store.audit(now, job.incident_id, "service_investigation_incomplete", reason);
+    this.complete(job);
   }
 
   private async investigate(job: Job) {

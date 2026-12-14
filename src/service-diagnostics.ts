@@ -3,6 +3,7 @@ import { open } from "node:fs/promises";
 import { request } from "node:http";
 import { join } from "node:path";
 import type { HttpProbe, MonitorTarget } from "./monitor-config.ts";
+import type { ServiceObservation, ServiceTool } from "./service-investigation.ts";
 
 export type HttpSample = {
   timestamp: number;
@@ -97,16 +98,43 @@ export function stateAtHttpCheck(container: ContainerSample | null, at: number):
   return "unknown";
 }
 
-export type ServiceDiagnosis = {
-  state: ReturnType<typeof stateAtHttpCheck>;
-  container: ContainerSample | null;
-  upstream: HttpSample | null;
-};
+export function toolsForService(target: MonitorTarget): ServiceTool[] {
+  const tools: ServiceTool[] = [];
+  if (target.container) tools.push("container_state");
+  if (target.upstream) tools.push("upstream_http");
+  return tools;
+}
 
-export async function inspectService(target: MonitorTarget, directory: string | undefined, at: number, clock: () => number): Promise<ServiceDiagnosis> {
-  const [upstream, container] = await Promise.all([
-    target.upstream ? probeHttp(target.upstream, clock) : null,
-    readContainerState(target, directory, at)
-  ]);
-  return { upstream, container, state: stateAtHttpCheck(container, at) };
+export async function inspectServiceTool(tool: ServiceTool, target: MonitorTarget, directory: string | undefined, at: number, clock: () => number) {
+  const started = performance.now();
+  if (tool === "container_state" && target.container) {
+    const sample = await readContainerState(target, directory, at);
+    return {
+      tool, title: target.name + " container state",
+      result: { selector: target.container, sample, state_at_http_check: stateAtHttpCheck(sample, at) },
+      observed: sample ? Date.parse(sample.observed_at) : clock(), provenance: "Scoped container state",
+      duration: Math.round(performance.now() - started)
+    };
+  }
+  if (tool === "upstream_http" && target.upstream) {
+    const sample = await probeHttp(target.upstream, clock);
+    return {
+      tool, title: "Direct " + target.name + " HTTP check",
+      result: { ...sample, timestamp: new Date(sample.timestamp).toISOString() },
+      observed: sample.timestamp, provenance: "Direct HTTP probe", duration: sample.latency_ms
+    };
+  }
+  throw new Error("Diagnostic is not configured for this service");
+}
+
+export type ServiceToolResult = Awaited<ReturnType<typeof inspectServiceTool>>;
+
+export function serviceObservation(id: string, tool: ServiceTool, result: ServiceToolResult["result"]): ServiceObservation | null {
+  if (tool === "container_state" && "state_at_http_check" in result) {
+    return { id, tool, signal: result.state_at_http_check };
+  }
+  if (tool === "upstream_http" && "outcome" in result) {
+    return { id, tool, signal: result.outcome, httpStatus: result.http_status };
+  }
+  return null;
 }

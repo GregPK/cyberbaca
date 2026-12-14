@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { Lab } from "../fixtures/lab.ts";
+import { scripted } from "../src/domain.ts";
+import { ServiceMonitor, monitorIntervalMs } from "../src/monitor.ts";
+import { parseMonitorConfig } from "../src/monitor-config.ts";
+import { Runtime } from "../src/runtime.ts";
+import { parseServiceDecision, validateServiceConclusion } from "../src/service-investigation.ts";
+import type { ServiceContext } from "../src/service-investigation.ts";
+import { Store } from "../src/store.ts";
+
+test("service conclusions require present evidence and stale state stays inconclusive", () => {
+  const available = ["container_state", "upstream_http"] as const;
+  const context: ServiceContext = {
+    monitoredHttpStatus: 502,
+    available: [...available],
+    observations: [
+      { id: "state-1", tool: "container_state", signal: "unknown" },
+      { id: "upstream-1", tool: "upstream_http", signal: "http_error", httpStatus: 503 }
+    ]
+  };
+  assert.equal(parseServiceDecision({ kind: "restart", tool: "container_state" }), null);
+  assert.equal(parseServiceDecision({ kind: "check_service", tool: "upstream_http", url: "http://other.invalid" }), null);
+  assert.equal(validateServiceConclusion({ kind: "conclude_service", cause: "container_stopped", evidence: ["state-1"] }, context), false);
+  assert.equal(validateServiceConclusion({ kind: "conclude_service", cause: "inconclusive", evidence: ["state-1"] }, context), false);
+  assert.equal(validateServiceConclusion({ kind: "conclude_service", cause: "inconclusive", evidence: ["another-incident"] }, context), false);
+  assert.equal(validateServiceConclusion({ kind: "conclude_service", cause: "inconclusive", evidence: ["state-1", "upstream-1"] }, context), true);
+  context.observations[0] = { id: "state-1", tool: "container_state", signal: "running" };
+  assert.equal(validateServiceConclusion({ kind: "conclude_service", cause: "running_upstream_failed", evidence: ["upstream-1"] }, context), false);
+  assert.equal(validateServiceConclusion({ kind: "conclude_service", cause: "running_upstream_failed", evidence: ["state-1", "upstream-1"] }, context), true);
+});
+
+test("a replacement worker resumes model-directed diagnosis from saved tool evidence", async t => {
+  const directory = mkdtempSync(join(tmpdir(), "cyberbaca-service-resume-"));
+  const file = join(directory, "state.sqlite");
+  let store = new Store(file);
+  const lab = new Lab();
+  const proxy = "http://127.0.0.1:7777/proxy";
+  const direct = "http://127.0.0.1:7777/direct";
+  const targets = parseMonitorConfig(JSON.stringify({ services: [{
+    id: "svc-resume-test", name: "Resume test", probe: { url: proxy }, upstream: { url: direct }
+  }] }));
+  let time = Date.now();
+  let probeCount = 0;
+  let decisions = 0;
+  const clock = () => time;
+  t.mock.method(globalThis, "fetch", async (url: URL) => {
+    if (url.href === direct) probeCount++;
+    return new Response(null, { status: url.href === direct ? 200 : 502 });
+  });
+  const options = { clock, readMonitorTargets: async () => targets };
+  try {
+    const monitor = new ServiceMonitor(store, targets[0], clock);
+    for (let n = 0; n < 3; n++) { await monitor.poll(); time += monitorIntervalMs; }
+    const first = new Runtime(store, lab, scripted, {
+      ...options, serviceReasoner: {
+        async decide(context) {
+          assert.deepEqual(context.observations, []);
+          return { decision: { kind: "check_service", tool: "upstream_http" } };
+        }
+      }
+    });
+    assert.equal(await first.tick(), true);
+    assert.equal(store.snapshot().jobs[0].status, "queued");
+    assert.equal(probeCount, 1);
+    store.close();
+    store = new Store(file);
+    const replacement = new Runtime(store, lab, scripted, {
+      ...options, serviceReasoner: {
+        async decide(context) {
+          assert.equal(context.observations.length, 1);
+          const observation = context.observations[0];
+          assert.equal(observation.signal, "healthy");
+          const evidence = decisions++ ? [observation.id] : ["invented-evidence"];
+          return { decision: { kind: "conclude_service", cause: "upstream_healthy", evidence } };
+        }
+      }
+    });
+
+    assert.equal(await replacement.tick(), true);
+    assert.equal(store.snapshot().hypotheses.length, 0);
+    assert.equal(await replacement.tick(), true);
+    assert.equal(await replacement.tick(), false);
+    const records = store.snapshot();
+    assert.equal(probeCount, 1);
+    assert.equal(records.tool_calls.length, 1);
+    assert.equal(records.hypotheses[0].status, "supported");
+    const upstream = records.evidence.find(row => row.source === "upstream_http")!;
+    assert.equal(upstream.tool_call_id, records.tool_calls[0].id);
+    assert.ok(records.hypothesis_evidence.some(row => row.evidence_id === upstream.id && row.type === "supports"));
+    assert.ok(records.audit_events.some(row => row.type === "service_decision_rejected"));
+    assert.ok(!JSON.stringify(records).includes("invented-evidence"));
+    assert.equal(records.action_attempts.length, 0);
+  } finally { store.close(); lab.close(); rmSync(directory, { recursive: true, force: true }); }
+});

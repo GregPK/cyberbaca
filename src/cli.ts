@@ -9,12 +9,12 @@ import { scripted } from "./domain.ts";
 import { FixtureClient } from "./fixture-client.ts";
 import { ServiceMonitor, monitorIntervalMs, monitorStatus } from "./monitor.ts";
 import { monitorConfigReader } from "./monitor-config.ts";
-import { makePiReasoner } from "./pi.ts";
+import { makePiReasoner, makePiServiceReasoner } from "./pi.ts";
 import { Runtime } from "./runtime.ts";
 import { Store } from "./store.ts";
 
 const help = `Usage: npm run --silent sre -- <command> [options]
-  run [--once] [--model scripted|pi]
+  run [--once] [--model scripted|pi] [--service-model deterministic|pi]
   monitor run [--once] | status [RESOURCE_ID]
   incident trigger [--resource svc-app|svc-db] [--source manual] [--event-id ID] [--type unhealthy|unavailable]
   incident list | show ID | cancel ID
@@ -23,6 +23,7 @@ const help = `Usage: npm run --silent sre -- <command> [options]
   snapshot
   auth login | logout
   eval [--model scripted|pi] [--scenario NAME] [--variant all|baseline|structured|enhanced]
+  eval-service [--model scripted|pi] [--scenario container_stopped|proxy_failure|stale_container_state]
 Options: --db PATH, --fixture-url HTTP_ORIGIN
 Environment: SRE_DB, SRE_FIXTURE_URL, SRE_BROKER_TOKEN, SRE_MONITOR_CONFIG, SRE_MONITOR_TELEMETRY_DIR, SRE_PI_PROVIDER, SRE_PI_MODEL, SRE_PI_AUTH, OPENAI_API_KEY
 `;
@@ -53,6 +54,7 @@ async function main() {
     options: {
       db: { type: "string" }, "fixture-url": { type: "string" }, once: { type: "boolean" },
       model: { type: "string", default: "scripted" }, resource: { type: "string", default: "svc-app" },
+      "service-model": { type: "string", default: "deterministic" },
       source: { type: "string", default: "manual" }, "event-id": { type: "string" },
       type: { type: "string", default: "unhealthy" }, help: { type: "boolean", short: "h" },
       variant: { type: "string", default: "all" }, scenario: { type: "string" }
@@ -62,6 +64,7 @@ async function main() {
   const [command, subcommand, id] = positionals;
   if (values.help || !command) { console.log(help); return; }
   if (!["scripted", "pi"].includes(values.model)) throw new Error("Unknown model mode");
+  if (!["deterministic", "pi"].includes(values["service-model"])) throw new Error("Unknown service model mode");
   if (command === "auth") {
     const { chatgptAuth } = await import("./pi-auth.ts");
     await chatgptAuth(subcommand);
@@ -70,6 +73,11 @@ async function main() {
   if (command === "eval") {
     const { evaluate } = await import("../evaluation/evaluate.ts");
     print(await evaluate(values.model === "pi", values.variant, values.scenario));
+    return;
+  }
+  if (command === "eval-service") {
+    const { evaluateServices } = await import("../evaluation/services.ts");
+    print(await evaluateServices(values.model === "pi", values.scenario));
     return;
   }
   const database = resolve(values.db ?? process.env.SRE_DB ?? ".sre/runtime.sqlite");
@@ -103,7 +111,8 @@ async function main() {
     const reasoner = command === "run" && values.model === "pi" ? await makePiReasoner() : scripted;
     const runtime = new Runtime(store, fixture, reasoner, {
       readMonitorTargets,
-      monitorTelemetryDir: resolve(process.env.SRE_MONITOR_TELEMETRY_DIR ?? ".monitor-telemetry")
+      monitorTelemetryDir: resolve(process.env.SRE_MONITOR_TELEMETRY_DIR ?? ".monitor-telemetry"),
+      serviceReasoner: command === "run" && values["service-model"] === "pi" ? await makePiServiceReasoner() : undefined
     });
     if (command === "run") {
       await runLoop(() => runtime.tick(), 250, values.once ?? false);
