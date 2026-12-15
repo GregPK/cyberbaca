@@ -16,6 +16,7 @@ import type { ServiceReasoner } from "./service-investigation.ts";
 
 const help = `Usage: npm run --silent sre -- <command> [options]
   run [--once] [--model scripted|pi] [--service-model deterministic|pi]
+      [--service-resource ID ...]
   monitor run [--once] | status [RESOURCE_ID]
   incident trigger [--resource svc-app|svc-db] [--source manual] [--event-id ID] [--type unhealthy|unavailable]
   incident list | show ID | cancel ID
@@ -60,6 +61,7 @@ async function main() {
       db: { type: "string" }, "fixture-url": { type: "string" }, once: { type: "boolean" },
       model: { type: "string", default: "scripted" }, resource: { type: "string", default: "svc-app" },
       "service-model": { type: "string", default: "deterministic" },
+      "service-resource": { type: "string", multiple: true },
       source: { type: "string", default: "manual" }, "event-id": { type: "string" },
       type: { type: "string", default: "unhealthy" }, help: { type: "boolean", short: "h" },
       variant: { type: "string", default: "all" }, scenario: { type: "string" },
@@ -72,6 +74,10 @@ async function main() {
   if (values.help || !command) { console.log(help); return; }
   if (!["scripted", "pi"].includes(values.model)) throw new Error("Unknown model mode");
   if (!["deterministic", "pi"].includes(values["service-model"])) throw new Error("Unknown service model mode");
+  const serviceIds = values["service-resource"];
+  if (serviceIds && (command !== "run" || values["service-model"] !== "pi")) {
+    throw new Error("Use --service-resource with run --service-model pi");
+  }
   if (command === "auth") {
     const { chatgptAuth } = await import("./pi-auth.ts");
     await chatgptAuth(subcommand);
@@ -161,10 +167,16 @@ async function main() {
       return;
     }
     const reasoner = command === "run" && values.model === "pi" ? await makePiReasoner() : scripted;
+    if (serviceIds) {
+      const targets = await readMonitorTargets();
+      const unknown = serviceIds.find(id => !targets.some(target => target.id === id));
+      if (unknown !== undefined) throw new Error("Model-led service is not configured: " + unknown);
+    }
     const runtime = new Runtime(store, fixture, reasoner, {
       readMonitorTargets,
       monitorTelemetryDir: resolve(process.env.SRE_MONITOR_TELEMETRY_DIR ?? ".monitor-telemetry"),
-      serviceReasoner: command === "run" && values["service-model"] === "pi" ? await makePiServiceReasoner() : undefined
+      serviceReasoner: command === "run" && values["service-model"] === "pi" ? await makePiServiceReasoner() : undefined,
+      modelServiceIds: serviceIds && new Set(serviceIds)
     });
     if (command === "run") {
       await runLoop(() => runtime.tick(), 250, values.once ?? false);

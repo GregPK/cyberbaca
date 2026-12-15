@@ -116,6 +116,12 @@ SRE_PI_AUTH=chatgpt npm run --silent sre -- eval-service --model pi
 
 The evaluation covers a stopped container, a failed proxy with a healthy direct endpoint, and stale container state with a failing direct endpoint. It reports conclusions, evidence sources, diagnostic calls, and model calls for each variant. Omit `--model pi` to run only deterministic investigation. A local worker with the Pi dependencies can opt in to model-led service investigation with `run --service-model pi`. This setting is independent of `--model`, which selects the fixture investigator. The deployed Dockge worker uses deterministic service investigation.
 
+To try model-led investigation on one configured service, pass its resource ID to the worker. Other services continue through the deterministic investigator. Repeat `--service-resource` to include additional services, or omit it to use the model for every configured service.
+
+```sh
+SRE_PI_AUTH=chatgpt npm run --silent sre -- run --service-model pi --service-resource svc-ntfy
+```
+
 To compare Pi with a recorded Dockge diagnosis, export a snapshot from the dashboard and copy the incident ID from its record. Replay the incident locally using your existing Pi sign-in.
 
 ```sh

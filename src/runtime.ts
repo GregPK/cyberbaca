@@ -27,6 +27,7 @@ const evidenceLifetime = 5 * 60_000;
 type Options = {
   clock?: () => number; approvalMs?: number; sustainedMs?: number; timeoutMs?: number; sampleMs?: number;
   readMonitorTargets?: () => Promise<MonitorTarget[]>; monitorTelemetryDir?: string; serviceReasoner?: ServiceReasoner;
+  modelServiceIds?: ReadonlySet<string>;
 };
 type Wait = { id: string; first_good_at: number | null; last_good_at: number | null; deadline: number; required_ms: number };
 
@@ -42,6 +43,7 @@ export class Runtime {
   readonly readMonitorTargets: Options["readMonitorTargets"];
   readonly monitorTelemetryDir: string | undefined;
   readonly serviceReasoner: ServiceReasoner | undefined;
+  readonly modelServiceIds: Options["modelServiceIds"];
 
   constructor(store: Store, fixture: Fixture, reasoner: Reasoner, options: Options = {}) {
     this.store = store;
@@ -55,6 +57,7 @@ export class Runtime {
     this.readMonitorTargets = options.readMonitorTargets;
     this.monitorTelemetryDir = options.monitorTelemetryDir;
     this.serviceReasoner = options.serviceReasoner;
+    this.modelServiceIds = options.modelServiceIds;
   }
 
   ingest(event: { source: string; sourceId: string; resource: string; type: string }): { id: string; duplicate: boolean } {
@@ -223,7 +226,7 @@ export class Runtime {
       return;
     }
 
-    if (this.serviceReasoner) {
+    if (this.serviceReasoner && (this.modelServiceIds?.has(target.id) ?? true)) {
       await this.investigateServiceWithModel(job, target, sample, this.serviceReasoner);
       return;
     }

@@ -21,3 +21,9 @@ In a separate read-only run on the stale-state fixture, Pi chose the direct HTTP
 SRE_PI_AUTH=chatgpt SRE_PI_MODEL=gpt-6.1-sol npm run --silent sre -- \
   eval-service --model pi --scenario stale_container_state
 ```
+
+## Pi-led ntfy pilot
+
+A separate local worker used `--service-model pi --service-resource svc-ntfy` and wrote to a temporary SQLite database. Its copy of the ntfy configuration pointed the monitored check at a route that returned HTTP 404. The direct health endpoint stayed available.
+
+Pi chose the direct HTTP check, received HTTP 200, and cited that observation in its `upstream_healthy` conclusion. The investigation took one diagnostic and two model calls. The pilot recorded zero action attempts.

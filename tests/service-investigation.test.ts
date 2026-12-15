@@ -119,6 +119,44 @@ test("service conclusions require present evidence and stale state stays inconcl
   assert.equal(validateServiceConclusion({ kind: "conclude_service", cause: "running_upstream_failed", evidence: ["state-1", "upstream-1"] }, context), true);
 });
 
+test("the model investigates only selected service resources", async t => {
+  const store = new Store(":memory:");
+  const lab = new Lab();
+  const targets = parseMonitorConfig(JSON.stringify({ services: ["svc-selected", "svc-other"].map(id => ({
+    id, name: id, probe: { url: "http://127.0.0.1:7777/proxy" },
+    upstream: { url: "http://127.0.0.1:7777/direct" }
+  })) }));
+  let time = Date.now();
+  const clock = () => time;
+  t.mock.method(globalThis, "fetch", async (url: URL) =>
+    new Response(null, { status: url.pathname === "/direct" ? 200 : 502 }));
+  try {
+    for (let sample = 0; sample < 3; sample++) {
+      for (const target of targets) await new ServiceMonitor(store, target, clock).poll();
+      time += monitorIntervalMs;
+    }
+    const runtime = new Runtime(store, lab, scripted, {
+      clock, readMonitorTargets: async () => targets, modelServiceIds: new Set(["svc-selected"]),
+      serviceReasoner: {
+        async decide({ observations }) {
+          if (!observations.length) return { decision: { kind: "check_service", tool: "upstream_http" } };
+          return { decision: { kind: "conclude_service", cause: "upstream_healthy", evidence: [observations[0].id] } };
+        }
+      }
+    });
+    for (let step = 0; step < 3; step++) assert.equal(await runtime.tick(), true);
+    assert.equal(await runtime.tick(), false);
+    const records = store.snapshot();
+    const selected = records.incidents.find(row => row.resource_id === "svc-selected")?.id;
+    const other = records.incidents.find(row => row.resource_id === "svc-other")?.id;
+    const decisions = records.audit_events.filter(row => row.type === "service_model_decision");
+    assert.deepEqual(decisions.map(row => row.incident_id), [selected, selected]);
+    assert.ok(records.audit_events.some(row => row.incident_id === other &&
+      row.title === "Recorded read-only service hypotheses"));
+    assert.equal(records.action_attempts.length, 0);
+  } finally { store.close(); lab.close(); }
+});
+
 test("a replacement worker resumes model-directed diagnosis from saved tool evidence", async t => {
   const directory = mkdtempSync(join(tmpdir(), "cyberbaca-service-resume-"));
   const file = join(directory, "state.sqlite");
