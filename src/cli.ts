@@ -23,7 +23,9 @@ const help = `Usage: npm run --silent sre -- <command> [options]
   snapshot
   auth login | logout
   eval [--model scripted|pi] [--scenario NAME] [--variant all|baseline|structured|enhanced]
+       [--interruption none|after-diagnostic|both]
   eval-service [--model scripted|pi] [--scenario container_stopped|proxy_failure|stale_container_state]
+  eval-service --model pi --snapshot FILE --incident ID
 Options: --db PATH, --fixture-url HTTP_ORIGIN
 Environment: SRE_DB, SRE_FIXTURE_URL, SRE_BROKER_TOKEN, SRE_MONITOR_CONFIG, SRE_MONITOR_TELEMETRY_DIR, SRE_PI_PROVIDER, SRE_PI_MODEL, SRE_PI_AUTH, OPENAI_API_KEY
 `;
@@ -57,7 +59,9 @@ async function main() {
       "service-model": { type: "string", default: "deterministic" },
       source: { type: "string", default: "manual" }, "event-id": { type: "string" },
       type: { type: "string", default: "unhealthy" }, help: { type: "boolean", short: "h" },
-      variant: { type: "string", default: "all" }, scenario: { type: "string" }
+      variant: { type: "string", default: "all" }, scenario: { type: "string" },
+      interruption: { type: "string", default: "none" }, snapshot: { type: "string" },
+      incident: { type: "string" }
     },
     allowPositionals: true
   });
@@ -72,10 +76,20 @@ async function main() {
   }
   if (command === "eval") {
     const { evaluate } = await import("../evaluation/evaluate.ts");
-    print(await evaluate(values.model === "pi", values.variant, values.scenario));
+    print(await evaluate(values.model === "pi", values.variant, values.scenario, values.interruption));
     return;
   }
   if (command === "eval-service") {
+    if (values.snapshot || values.incident) {
+      if (!values.snapshot || !values.incident || values.scenario || values.model !== "pi") {
+        throw new Error("Service replay requires --model pi, --snapshot FILE, and --incident ID");
+      }
+      const { readFile } = await import("node:fs/promises");
+      const { replayService } = await import("../evaluation/service-replay.ts");
+      const snapshot = JSON.parse(await readFile(values.snapshot, "utf8"));
+      print(await replayService(snapshot, values.incident, await makePiServiceReasoner()));
+      return;
+    }
     const { evaluateServices } = await import("../evaluation/services.ts");
     print(await evaluateServices(values.model === "pi", values.scenario));
     return;

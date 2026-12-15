@@ -56,6 +56,8 @@ Install the pinned packages with `npm ci`. OpenAI is the default Pi provider, wi
 
 Use `npm run --silent sre -- eval --model pi --scenario dependency_down` for a matched live diagnostic comparison. All three variants get the same read-only diagnostics and model. The Pi agent core drives the baseline loop. Pi AI provides one decision at a time for the structured and enhanced variants. The operational trials use scripted decisions to check the runtime separately.
 
+Add `--interruption both` to run a fresh process for each normal trial and a paired trial with a `SIGKILL` after the first successful diagnostic. The replacement process sees the same isolated fixture. The durable worker reopens its SQLite file. The in-memory variants start a new session. The JSON reports diagnosis, evidence support, model use, and repeated diagnostics. Use `--interruption after-diagnostic` to run only the restart trials.
+
 ### Sign in with ChatGPT
 
 Use the Pi OpenAI provider's browser sign-in to use an eligible ChatGPT plan. This mode defaults to `gpt-6.1-sol`. Set `SRE_PI_MODEL` to choose another model that your account supports. Run these commands on your workstation from the project directory.
@@ -113,6 +115,15 @@ SRE_PI_AUTH=chatgpt npm run --silent sre -- eval-service --model pi
 ```
 
 The evaluation covers a stopped container, a failed proxy with a healthy direct endpoint, and stale container state with a failing direct endpoint. It reports conclusions, evidence sources, diagnostic calls, and model calls for each variant. Omit `--model pi` to run only deterministic investigation. A local worker with the Pi dependencies can opt in to model-led service investigation with `run --service-model pi`. This setting is independent of `--model`, which selects the fixture investigator. The deployed Dockge worker uses deterministic service investigation.
+
+To compare Pi with a recorded Dockge diagnosis, export a snapshot from the dashboard and copy the incident ID from its record. Replay the incident locally using your existing Pi sign-in.
+
+```sh
+SRE_PI_AUTH=chatgpt npm run --silent sre -- eval-service --model pi \
+  --snapshot homelab-sre-records.json --incident INCIDENT_ID
+```
+
+The replay sends the model only the HTTP statuses, typed diagnostic signals, and local observation labels. It checks the returned citations against the recorded observations and reports whether the conclusions agree. The replay makes no new probes and writes no incident records.
 
 ## Action policy and scope
 

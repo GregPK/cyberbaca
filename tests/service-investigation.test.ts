@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { replayService } from "../evaluation/service-replay.ts";
 import { Lab } from "../fixtures/lab.ts";
 import { scripted } from "../src/domain.ts";
 import { ServiceMonitor, monitorIntervalMs } from "../src/monitor.ts";
@@ -11,6 +12,35 @@ import { Runtime } from "../src/runtime.ts";
 import { parseServiceDecision, validateServiceConclusion } from "../src/service-investigation.ts";
 import type { ServiceContext } from "../src/service-investigation.ts";
 import { Store } from "../src/store.ts";
+
+test("service replay gives Pi only typed observations and checks its citations", async () => {
+  const store = new Store(":memory:");
+  const snapshot = store.snapshot();
+  store.close();
+  snapshot.incidents.push({ id: "incident", resource_id: "service" });
+  snapshot.resources.push({ id: "service", name: "Service" });
+  snapshot.audit_events.push({ incident_id: "incident", type: "service_diagnosed", title: "Recorded read-only service hypotheses" });
+  snapshot.hypotheses.push({ incident_id: "incident", status: "supported", claim: "Service container was stopped during the failed check" });
+  snapshot.evidence.push(
+    { incident_id: "incident", source: "monitored_http", result: { endpoint: "http://internal.example/", http_status: 502 } },
+    { incident_id: "incident", source: "container_state", result: { selector: { name: "internal" }, state_at_http_check: "stopped" } }
+  );
+  const result = await replayService(snapshot, "incident", {
+    async decide(context) {
+      assert.deepEqual(context, { monitoredHttpStatus: 502, available: ["container_state"],
+        observations: [{ id: "observation-1", tool: "container_state", signal: "stopped" }] });
+      return { decision: { kind: "conclude_service", cause: "container_stopped", evidence: ["observation-1"] } };
+    }
+  });
+  assert.equal(result.agreement, true);
+  const unsupported = await replayService(snapshot, "incident", {
+    async decide() {
+      return { decision: { kind: "conclude_service", cause: "container_stopped", evidence: ["other-incident"] } };
+    }
+  });
+  assert.equal(unsupported.evidence_valid, false);
+  assert.equal(unsupported.pi_cause, null);
+});
 
 test("service conclusions require present evidence and stale state stays inconclusive", () => {
   const available = ["container_state", "upstream_http"] as const;

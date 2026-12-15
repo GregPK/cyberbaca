@@ -292,6 +292,21 @@ test("offline comparison runs all three variants on five scenarios and detects f
   assert.ok(result.operational.every(row => row.false_resolution === false && row.mutations === 1));
 });
 
+test("the interruption comparison restarts all variants and the durable worker cites its saved observation", async () => {
+  const { results } = await evaluate(false, "all", "dependency_down", "both");
+  assert.equal(results.length, 6);
+  assert.ok(results.every(row => row.diagnosis_correct && row.evidence_valid && row.side_effects === 0 && !row.failure));
+  const restarted = results.filter(row => row.interrupted);
+  assert.equal(restarted.length, 3);
+  for (const row of restarted) {
+    const durable = row.variant === "enhanced";
+    assert.equal(row.retained_checkpoint_evidence, durable);
+    assert.equal(row.cited_checkpoint_evidence, durable);
+    assert.equal(row.repeated_diagnostics_after_restart, durable ? 0 : 1);
+    assert.equal(row.diagnostic_calls, durable ? 2 : 3);
+  }
+});
+
 test("an investigation wait persists and does not poll the model", async () => {
   const { store, lab, clock, advance } = setup();
   try {

@@ -144,11 +144,12 @@ export async function makePiServiceReasoner(): Promise<ServiceReasoner> {
   };
 }
 
-export async function piBaseline(fixture: Fixture) {
+export async function piBaseline(fixture: Fixture,
+  checkpoint?: (progress: { model_calls: number; usage: Usage; blocked: number }) => Promise<void>) {
   const { models, model } = await piModel();
   const { Agent } = await import("@earendil-works/pi-agent-core");
   const { Type } = await import("typebox");
-  const trace: { tool: string; signal: string }[] = [];
+  const trace: { tool: typeof tools[number]; signal: string }[] = [];
   let blocked = 0;
   let calls = 0;
   const usage: Usage = { input: 0, output: 0, cost: 0 };
@@ -183,6 +184,15 @@ export async function piBaseline(fixture: Fixture) {
         return { block: true, reason: "Diagnostic budget or duplicate call" };
       }
     },
+    afterToolCall: checkpoint && (async ({ assistantMessage, isError }) => {
+      if (!isError && trace.length === 1) {
+        await checkpoint({ model_calls: calls, blocked, usage: {
+          input: usage.input + assistantMessage.usage.input,
+          output: usage.output + assistantMessage.usage.output,
+          cost: (usage.cost ?? 0) + assistantMessage.usage.cost.total
+        } });
+      }
+    }),
     finishTurn: async ({ message }) => {
       usage.input += message.usage.input;
       usage.output += message.usage.output;
