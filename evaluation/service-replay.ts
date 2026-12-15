@@ -6,6 +6,10 @@ import type { readSnapshot } from "../src/records.ts";
 
 type Snapshot = ReturnType<typeof readSnapshot>;
 
+export function isDeterministicDiagnosis(row: Record<string, unknown>) {
+  return row.type === "service_diagnosed" && row.title === "Recorded read-only service hypotheses";
+}
+
 function httpStatus(value: unknown): number | null {
   if (typeof value === "number" && Number.isInteger(value) && value >= 100 && value <= 599) return value;
   return null;
@@ -14,7 +18,7 @@ function httpStatus(value: unknown): number | null {
 export async function replayService(snapshot: Snapshot, incidentId: string, reasoner: ServiceReasoner) {
   const incident = snapshot.incidents.find(row => row.id === incidentId);
   const diagnosis = snapshot.audit_events.findLast(row =>
-    row.incident_id === incidentId && row.type === "service_diagnosed" && row.title === "Recorded read-only service hypotheses");
+    row.incident_id === incidentId && isDeterministicDiagnosis(row));
   if (!incident || !diagnosis) throw new Error("Choose an incident with a recorded deterministic service diagnosis");
   const resource = snapshot.resources.find(row => row.id === incident.resource_id);
   const rows = snapshot.evidence.filter(row => row.incident_id === incidentId);

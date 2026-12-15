@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { randomUUID } from "node:crypto";
 import { mkdirSync, chmodSync } from "node:fs";
-import { userInfo } from "node:os";
-import { dirname, resolve } from "node:path";
+import { homedir, userInfo } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { scripted } from "./domain.ts";
@@ -12,6 +12,7 @@ import { monitorConfigReader } from "./monitor-config.ts";
 import { makePiReasoner, makePiServiceReasoner } from "./pi.ts";
 import { Runtime } from "./runtime.ts";
 import { Store } from "./store.ts";
+import type { ServiceReasoner } from "./service-investigation.ts";
 
 const help = `Usage: npm run --silent sre -- <command> [options]
   run [--once] [--model scripted|pi] [--service-model deterministic|pi]
@@ -26,6 +27,7 @@ const help = `Usage: npm run --silent sre -- <command> [options]
        [--interruption none|after-diagnostic|both]
   eval-service [--model scripted|pi] [--scenario container_stopped|proxy_failure|stale_container_state]
   eval-service --model pi --snapshot FILE --incident ID
+  shadow-service (reads SRE_SHADOW_RECORDS_URL and SRE_SHADOW_RESOURCES)
 Options: --db PATH, --fixture-url HTTP_ORIGIN
 Environment: SRE_DB, SRE_FIXTURE_URL, SRE_BROKER_TOKEN, SRE_MONITOR_CONFIG, SRE_MONITOR_TELEMETRY_DIR, SRE_PI_PROVIDER, SRE_PI_MODEL, SRE_PI_AUTH, OPENAI_API_KEY
 `;
@@ -92,6 +94,30 @@ async function main() {
     }
     const { evaluateServices } = await import("../evaluation/services.ts");
     print(await evaluateServices(values.model === "pi", values.scenario));
+    return;
+  }
+  if (command === "shadow-service") {
+    const { compareServiceIncidents, readServiceRecords } = await import("../evaluation/service-shadow.ts");
+    const source = process.env.SRE_SHADOW_RECORDS_URL;
+    const resources = (process.env.SRE_SHADOW_RESOURCES ?? "").split(",").map(value => value.trim());
+    if (!source || resources.some(value => !/^[a-z][a-z0-9-]{0,62}$/.test(value))) {
+      throw new Error("Set SRE_SHADOW_RECORDS_URL and comma-separated SRE_SHADOW_RESOURCES");
+    }
+    const url = new URL(source);
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
+      throw new Error("The shadow records URL must be an HTTP(S) URL without credentials");
+    }
+    const path = resolve(values.db ?? join(process.env.XDG_STATE_HOME || join(homedir(), ".local", "state"),
+      "cyberbaca", "shadow.sqlite"));
+    process.umask(0o077);
+    const snapshot = await readServiceRecords(url);
+    const reasoner: ServiceReasoner = { async decide(context) {
+      const model = await makePiServiceReasoner();
+      return model.decide(context);
+    } };
+    for (const report of await compareServiceIncidents(snapshot, new Set(resources), path, reasoner)) {
+      console.log(JSON.stringify(report));
+    }
     return;
   }
   const database = resolve(values.db ?? process.env.SRE_DB ?? ".sre/runtime.sqlite");

@@ -1,0 +1,9 @@
+[Unit]
+Description=Compare Pi with recorded Cyberbaca service diagnoses
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/cyberbaca/shadow.env
+ExecStart=/usr/bin/node ${SRE_SHADOW_CLI} shadow-service
+UMask=0077
+NoNewPrivileges=yes

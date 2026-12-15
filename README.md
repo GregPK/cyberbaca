@@ -125,6 +125,29 @@ SRE_PI_AUTH=chatgpt npm run --silent sre -- eval-service --model pi \
 
 The replay sends the model only the HTTP statuses, typed diagnostic signals, and local observation labels. It checks the returned citations against the recorded observations and reports whether the conclusions agree. The replay makes no new probes and writes no incident records.
 
+### Ongoing shadow comparison
+
+Run the shadow timer on a machine that can reach the dashboard and already has Pi credentials. It reads completed deterministic diagnoses for the listed resources and saves each comparison once in a local SQLite database. Pi receives the same typed observations as in a one-off replay. The timer makes one pass per minute and retries transient model errors up to three attempts per incident.
+
+Create `~/.config/cyberbaca/shadow.env` with these settings. Use the absolute path to your checkout's CLI.
+
+```ini
+SRE_SHADOW_CLI=/path/to/cyberbaca/src/cli.ts
+SRE_SHADOW_RECORDS_URL=http://docker.dom:7641/api/records
+SRE_SHADOW_RESOURCES=svc-homepage,svc-ntfy
+SRE_PI_AUTH=chatgpt
+```
+
+```sh
+install -Dm0644 deploy/cyberbaca-shadow.service ~/.config/systemd/user/cyberbaca-shadow.service
+install -Dm0644 deploy/cyberbaca-shadow.timer ~/.config/systemd/user/cyberbaca-shadow.timer
+systemctl --user daemon-reload
+systemctl --user enable --now cyberbaca-shadow.timer
+journalctl --user -u cyberbaca-shadow.service
+```
+
+The timer runs while the local user manager is active. Results remain in `${XDG_STATE_HOME:-$HOME/.local/state}/cyberbaca/shadow.sqlite` across sessions. Each report shows whether Pi cited valid evidence and agreed with the deterministic diagnosis.
+
 ## Action policy and scope
 
 The runtime stores alerts, evidence, approval bindings, job leases, and the action journal in SQLite. An approval binds to the action ID, contract version, target, argument digest, and expiry time. The CLI uses the local operating-system account as the approver. Restrict write access to the state file and its directory. The CLI sets owner-only permissions on the state file.

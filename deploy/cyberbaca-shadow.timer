@@ -1,0 +1,9 @@
+[Unit]
+Description=Check for newly diagnosed Cyberbaca incidents
+
+[Timer]
+OnStartupSec=10s
+OnUnitInactiveSec=1min
+
+[Install]
+WantedBy=timers.target

@@ -4,8 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { replayService } from "../evaluation/service-replay.ts";
+import { compareServiceIncidents } from "../evaluation/service-shadow.ts";
 import { Lab } from "../fixtures/lab.ts";
-import { scripted } from "../src/domain.ts";
+import { ModelRequestFailure, scripted } from "../src/domain.ts";
 import { ServiceMonitor, monitorIntervalMs } from "../src/monitor.ts";
 import { parseMonitorConfig } from "../src/monitor-config.ts";
 import { Runtime } from "../src/runtime.ts";
@@ -40,6 +41,42 @@ test("service replay gives Pi only typed observations and checks its citations",
   });
   assert.equal(unsupported.evidence_valid, false);
   assert.equal(unsupported.pi_cause, null);
+});
+
+test("shadow comparisons resume a transient failure and skip completed or out-of-scope incidents", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "cyberbaca-shadow-"));
+  const database = join(dir, "shadow.sqlite");
+  const store = new Store(":memory:");
+  const snapshot = store.snapshot();
+  store.close();
+  for (const id of ["one", "two"]) {
+    snapshot.incidents.push({ id, resource_id: id === "one" ? "allowed-service" : "other-service" });
+    snapshot.audit_events.push({ incident_id: id, type: "service_diagnosed", title: "Recorded read-only service hypotheses",
+      details: { cause: "container_stopped" } });
+    snapshot.evidence.push({ incident_id: id, source: "monitored_http", result: { http_status: 502 } },
+      { incident_id: id, source: "container_state", result: { state_at_http_check: "stopped" } });
+  }
+  let now = Date.now();
+  let calls = 0;
+  const run = () => compareServiceIncidents(snapshot, new Set(["allowed-service"]), database, {
+    async decide() {
+      if (++calls === 1) throw new ModelRequestFailure("Temporary model error", true);
+      return { decision: { kind: "conclude_service", cause: "container_stopped", evidence: ["observation-1"] } };
+    }
+  }, () => now);
+  try {
+    const [first] = await run();
+    assert.equal(first.status, "pending");
+    assert.equal(first.incident_id, "one");
+    assert.deepEqual(await run(), []);
+    now += 120_000;
+    const [second] = await run();
+    assert.equal(second.status, "complete");
+    assert.equal(second.attempt, 2);
+    assert.ok("agreement" in second && second.agreement);
+    assert.deepEqual(await run(), []);
+    assert.equal(calls, 2);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("service conclusions require present evidence and stale state stays inconclusive", () => {
