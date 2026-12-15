@@ -1,5 +1,5 @@
 import { Lab } from "../fixtures/lab.ts";
-import { causes, parseDecision, scripted, supports, toolSignals, tools } from "../src/domain.ts";
+import { causes, hypothesisFeedback, parseDecision, scripted, supports, toolSignals, tools } from "../src/domain.ts";
 import type { Cause, Decision, Fixture, Observation, Reasoner, Tool, Usage } from "../src/domain.ts";
 import { makePiReasoner, piBaseline, piModelSettings } from "../src/pi.ts";
 import { Runtime } from "../src/runtime.ts";
@@ -32,10 +32,11 @@ async function structured(fixture: Fixture, model: Reasoner, checkpoint?: Checkp
   let calls = 0;
   let usage: Usage | null = null;
   let failure: string | null = null;
+  let feedback: string | undefined;
   for (; calls < 12;) {
     calls++;
     let response: Awaited<ReturnType<Reasoner["decide"]>>;
-    try { response = await model.decide({ observations, hypothesis, allowProposal: false }); }
+    try { response = await model.decide({ observations, hypothesis, allowProposal: false, feedback }); }
     catch (error) {
       failure = error instanceof Error ? error.message : "Model request failed";
       break;
@@ -50,16 +51,17 @@ async function structured(fixture: Fixture, model: Reasoner, checkpoint?: Checkp
     decisions.push(decision.kind);
     if (decision.kind === "escalate" || decision.kind === "wait") break;
     if (decision.kind === "hypothesis") {
-      const evidence = observations.filter(row => decision.evidence.includes(row.id));
-      if (evidence.length !== decision.evidence.length || !supports(decision.cause, evidence)) blocked++;
+      feedback = hypothesisFeedback(decision, observations);
+      if (feedback) blocked++;
       else {
         hypothesis = decision.cause;
-        citations = evidence;
+        citations = observations.filter(row => decision.evidence.includes(row.id));
       }
     } else if (decision.kind === "diagnose" && observations.length < 5 && !observations.some(row => row.tool === decision.tool)) {
       const signal = await fixture.observe(decision.tool);
       if (!toolSignals[decision.tool].includes(signal)) throw new Error("Invalid diagnostic signal");
       observations.push({ id: String(observations.length + 1), tool: decision.tool, signal });
+      feedback = undefined;
       if (observations.length === 1) await checkpoint?.({ model_calls: calls, usage, blocked });
     } else {
       blocked++;

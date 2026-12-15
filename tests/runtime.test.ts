@@ -307,6 +307,42 @@ test("the interruption comparison restarts all variants and the durable worker c
   }
 });
 
+test("a replacement worker receives the persisted feedback and collects the missing diagnostic", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "cyberbaca-feedback-"));
+  const path = join(dir, "runtime.sqlite");
+  const { store, lab, clock } = setup("bad_credentials", path);
+  let reopened: Store | undefined;
+  try {
+    const first = new Runtime(store, lab, {
+      async decide({ observations }) {
+        if (!observations.length) return { decision: { kind: "diagnose", tool: "application" } };
+        return { decision: { kind: "hypothesis", cause: "bad_credentials", evidence: [observations[0].id] } };
+      }
+    }, { clock });
+    const { id } = trigger(first);
+    await first.tick();
+    await first.tick();
+    reopened = new Store(path);
+    const replacement = new Runtime(reopened, lab, {
+      async decide(context) {
+        if (context.observations.length === 1) {
+          assert.match(context.feedback ?? "", /unused diagnostics: database/);
+          return { decision: { kind: "diagnose", tool: "database" } };
+        }
+        assert.equal(context.feedback, undefined);
+        return scripted.decide(context);
+      }
+    }, { clock });
+    await drain(replacement);
+    const records = reopened.snapshot();
+    assert.equal(state(reopened, id), "ESCALATED");
+    assert.equal(records.hypotheses[0]?.claim, "bad_credentials");
+    assert.equal(records.hypothesis_evidence.length, 2);
+    assert.deepEqual(records.evidence.map(row => row.source), ["application", "database"]);
+    assert.equal(lab.groundTruth().restarts, 0);
+  } finally { reopened?.close(); store.close(); lab.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("an investigation wait persists and does not poll the model", async () => {
   const { store, lab, clock, advance } = setup();
   try {

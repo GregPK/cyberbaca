@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { ModelRequestFailure, parseDecision, supports, toolSignals } from "./domain.ts";
+import { hypothesisFeedback, ModelRequestFailure, parseDecision, supports, toolSignals } from "./domain.ts";
 import type { Cause, Decision, Fixture, Observation, Reasoner, Tool, Verification } from "./domain.ts";
 import { Store } from "./store.ts";
 import type { Action, EvidenceLink, Incident, Job } from "./store.ts";
@@ -393,7 +393,11 @@ export class Runtime {
         job.incident_id, now - evidenceLifetime)
         .map(row => ({ id: row.id, tool: row.source, signal: JSON.parse(row.result).signal as string }));
       const hypothesis = this.store.get<{ claim: Cause }>("SELECT claim FROM hypotheses WHERE incident_id=? AND status='supported' ORDER BY rowid DESC LIMIT 1", job.incident_id);
-      return { observations, hypothesis: hypothesis?.claim ?? null, allowProposal: true };
+      const previous = this.store.get<{ type: string; details: string | null }>(`SELECT type, details FROM audit_events
+        WHERE incident_id=? AND type IN ('unsupported_hypothesis','model_decision') ORDER BY rowid DESC LIMIT 1`, job.incident_id);
+      const feedback: string | undefined = previous?.type === "unsupported_hypothesis" && previous.details ?
+        JSON.parse(previous.details).message : undefined;
+      return { observations, hypothesis: hypothesis?.claim ?? null, allowProposal: true, feedback };
     });
     if (!context) return;
 
@@ -427,9 +431,9 @@ export class Runtime {
         this.transition(job.incident_id, "WAITING_EVENT", null, now);
         this.schedule(job, "investigate", deadline);
       } else if (decision.kind === "hypothesis") {
-        const evidence = decision.evidence.map(id => context.observations.find(row => row.id === id));
-        if (evidence.some(row => !row) || !supports(decision.cause, evidence as Observation[])) {
-          this.retryDecision(job, now, "unsupported_hypothesis", 1);
+        const feedback = hypothesisFeedback(decision, context.observations);
+        if (feedback) {
+          this.retryDecision(job, now, "unsupported_hypothesis", 1, feedback);
           return;
         }
         this.store.saveHypothesis(job.incident_id, decision.cause, "supported", now, decision.evidence.map(id => [id, "supports"]));

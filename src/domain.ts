@@ -10,7 +10,7 @@ export const toolSignals: Record<Tool, readonly string[]> = {
   health_check: ["passing", "failing"],
 };
 export type Observation = { id: string; tool: Tool; signal: string };
-export type Context = { observations: Observation[]; hypothesis: Cause | null; allowProposal: boolean };
+export type Context = { observations: Observation[]; hypothesis: Cause | null; allowProposal: boolean; feedback?: string };
 export type Decision =
   | { kind: "diagnose"; tool: Tool }
   | { kind: "hypothesis"; cause: Cause; evidence: string[] }
@@ -63,15 +63,33 @@ export function parseDecision(raw: unknown): Decision {
   throw new Error("Decision does not match an allowed schema");
 }
 
+const requiredSignals: Record<Cause, Partial<Record<Tool, string>>> = {
+  dependency_down: { database: "unavailable", application: "dependency_unavailable" },
+  crash_loop: { container: "crash_loop" },
+  bad_credentials: { application: "authentication_failed", database: "available" },
+  dns_failure: { dns: "unresolved", application: "dns_error" },
+  bad_health_check: { health_check: "failing", application: "healthy" }
+};
+
+function missingSupport(cause: Cause, observations: Observation[]) {
+  return tools.filter(tool => requiredSignals[cause][tool] !== undefined &&
+    !observations.some(row => row.tool === tool && row.signal === requiredSignals[cause][tool]));
+}
+
 export function supports(cause: Cause, observations: Observation[]): boolean {
-  const has = (tool: Tool, signal: string) => observations.some(row => row.tool === tool && row.signal === signal);
-  switch (cause) {
-    case "dependency_down": return has("database", "unavailable") && has("application", "dependency_unavailable");
-    case "crash_loop": return has("container", "crash_loop");
-    case "bad_credentials": return has("application", "authentication_failed") && has("database", "available");
-    case "dns_failure": return has("dns", "unresolved") && has("application", "dns_error");
-    case "bad_health_check": return has("health_check", "failing") && has("application", "healthy");
+  return missingSupport(cause, observations).length === 0;
+}
+
+export function hypothesisFeedback(decision: Extract<Decision, { kind: "hypothesis" }>, observations: Observation[]) {
+  const cited = observations.filter(row => decision.evidence.includes(row.id));
+  if (cited.length !== decision.evidence.length) {
+    return "Some cited IDs do not identify observations in this investigation. Use IDs from the current observations.";
   }
+  const missing = missingSupport(decision.cause, observations);
+  const unchecked = missing.filter(tool => !observations.some(row => row.tool === tool));
+  if (unchecked.length) return "The conclusion lacks required observations. Request these unused diagnostics: " + unchecked.join(", ") + ".";
+  if (missing.length) return "The recorded diagnostic signals do not support this conclusion. Reconsider the cause or escalate.";
+  if (!supports(decision.cause, cited)) return "The citations omit required evidence. Cite the existing observations supporting this cause.";
 }
 
 export const scripted: Reasoner = {
