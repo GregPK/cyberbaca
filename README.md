@@ -56,7 +56,7 @@ Install the pinned packages with `npm ci`. OpenAI is the default Pi provider, wi
 
 Use `npm run --silent sre -- eval --model pi --scenario dependency_down` for a matched live diagnostic comparison. All three variants get the same read-only diagnostics and model. The Pi agent core drives the baseline loop. Pi AI provides one decision at a time for the structured and enhanced variants. The operational trials use scripted decisions to check the runtime separately.
 
-Add `--interruption both` to run a fresh process for each normal trial and a paired trial with a `SIGKILL` after the first successful diagnostic. The replacement process sees the same isolated fixture. The durable worker reopens its SQLite file. The in-memory variants start a new session. The JSON reports diagnosis, evidence support, model use, and repeated diagnostics. Use `--interruption after-diagnostic` to run only the restart trials.
+Add `--interruption both` to run a fresh process for each normal trial and a paired trial with a `SIGKILL` after the first successful diagnostic. The replacement process sees the same isolated fixture. The durable worker reopens its SQLite file. The in-memory variants start a new session. The JSON reports diagnosis, evidence support, model use, and repeated diagnostics. Use `--interruption after-diagnostic` to run only the restart trials. See the [interruption report](evaluation/interruption-report.md) for the recorded comparison.
 
 ### Sign in with ChatGPT
 
