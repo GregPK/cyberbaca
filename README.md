@@ -143,7 +143,9 @@ install -Dm0644 deploy/cyberbaca-shadow.service ~/.config/systemd/user/cyberbaca
 install -Dm0644 deploy/cyberbaca-shadow.timer ~/.config/systemd/user/cyberbaca-shadow.timer
 systemctl --user daemon-reload
 systemctl --user enable --now cyberbaca-shadow.timer
-journalctl --user -u cyberbaca-shadow.service
+sqlite3 -readonly "${XDG_STATE_HOME:-$HOME/.local/state}/cyberbaca/shadow.sqlite" <<'SQL'
+SELECT resource_id, status, json_extract(report, '$.agreement') AS agreement FROM comparisons;
+SQL
 ```
 
 The timer runs while the local user manager is active. Results remain in `${XDG_STATE_HOME:-$HOME/.local/state}/cyberbaca/shadow.sqlite` across sessions. Each report shows whether Pi cited valid evidence and agreed with the deterministic diagnosis.

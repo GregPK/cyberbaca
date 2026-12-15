@@ -48,3 +48,21 @@ The durable worker retained the first observation in all five interrupted trials
 Pi agreed with the deterministic investigator on all three service fixtures, including an inconclusive result when the container state was stale. Then it replayed one recorded Homepage incident from Dockge. Both investigators concluded that the container had stopped. Pi cited the stored container state and passed citation validation in one model call.
 
 The shadow replay used an existing incident. It made no new probes, exposed only typed observations to the model, and wrote no records back to Dockge. Dockge continues to use its deterministic investigator. The credentials result establishes a case to re-test before enabling ongoing shadow runs.
+
+## Follow-up with rejection feedback
+
+The worker now records specific feedback when it rejects a hypothesis. If a required diagnostic has yet to run, the retry identifies that diagnostic. The same evidence requirement still controls which hypotheses the worker can accept. An automated test forces the bad-credentials rejection, opens the database from a replacement worker, and verifies that the replacement gets the feedback, collects the database observation, and cites both observations.
+
+In the targeted live credentials rerun, Pi used the saved authentication failure and checked database reachability before submitting a supported conclusion. It reached that conclusion without a rejected submission. The offline comparison still diagnosed all 30 cases with zero fixture mutations.
+
+The [full live rerun](interruption-feedback-live.json) diagnosed all 30 cases with supporting evidence and no fixture mutations. Each row has five uninterrupted trials and five interrupted trials.
+
+| Variant | Correct after restart | Repeated diagnostics | Model calls, normal / restart |
+|---|---:|---:|---:|
+| Plain Pi | 5/5 | 5 | 10 / 15 |
+| Structured | 5/5 | 5 | 30 / 36 |
+| Durable | 5/5 | 0 | 33 / 38 |
+
+The durable worker retained and cited its first observation in every interrupted trial. The rerun demonstrates that outcome across the five fixtures and still shows higher model use for the durable variant. The automated test exercises the rejection path directly because the live reruns completed without hypothesis rejections.
+
+The ongoing shadow timer has recorded two comparable Dockge diagnoses. Both investigators concluded that Homepage's container had stopped. For the ntfy drill, the monitored route failed while the direct health endpoint returned HTTP 200. Both investigators concluded that the upstream was healthy. Restoring the monitor's configured path closed the ntfy incident after three successful checks. The drill changed only Cyberbaca's monitor configuration.

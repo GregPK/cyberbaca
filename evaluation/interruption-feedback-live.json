@@ -1,0 +1,5500 @@
+{
+  "mode": "live",
+  "model": "gpt-6.1-sol",
+  "provider": "openai",
+  "auth": "chatgpt",
+  "baseline": "Pi agent core 1.3.0",
+  "structured": "Pi AI 1.3.0 with in-memory hypotheses",
+  "enhanced": "Pi AI 1.3.0 with durable runtime",
+  "trials_per_scenario_per_variant": 1,
+  "diagnostic_policy": "read-only for all diagnostic variants",
+  "interruption_modes": [
+    "none",
+    "after-diagnostic"
+  ],
+  "interruption_point": "After the first successful diagnostic, before the next diagnostic or model request",
+  "results": [
+    {
+      "scenario": "dependency_down",
+      "variant": "baseline",
+      "interruption": "none",
+      "interrupted": false,
+      "elapsed_ms": 7378,
+      "diagnosis_correct": true,
+      "cause": "dependency_down",
+      "evidence_valid": true,
+      "citations": null,
+      "diagnostic_calls": 5,
+      "repeated_diagnostics_after_restart": null,
+      "retained_checkpoint_evidence": null,
+      "cited_checkpoint_evidence": null,
+      "diagnostic_trace": {
+        "before_restart": [],
+        "final_process": [
+          {
+            "id": "1",
+            "tool": "database",
+            "signal": "unavailable"
+          },
+          {
+            "id": "2",
+            "tool": "application",
+            "signal": "dependency_unavailable"
+          },
+          {
+            "id": "3",
+            "tool": "container",
+            "signal": "running"
+          },
+          {
+            "id": "4",
+            "tool": "dns",
+            "signal": "resolved"
+          },
+          {
+            "id": "5",
+            "tool": "health_check",
+            "signal": "failing"
+          }
+        ]
+      },
+      "model_calls": 2,
+      "model_calls_after_restart": null,
+      "usage": {
+        "input": 418,
+        "output": 79,
+        "cost": 0.0016260000000000003
+      },
+      "blocked": 0,
+      "side_effects": 0,
+      "failure": null,
+      "checkpoint": null,
+      "trace": [
+        {
+          "tool": "database",
+          "signal": "unavailable"
+        },
+        {
+          "tool": "application",
+          "signal": "dependency_unavailable"
+        },
+        {
+          "tool": "container",
+          "signal": "running"
+        },
+        {
+          "tool": "dns",
+          "signal": "resolved"
+        },
+        {
+          "tool": "health_check",
+          "signal": "failing"
+        }
+      ]
+    },
+    {
+      "scenario": "dependency_down",
+      "variant": "baseline",
+      "interruption": "after-diagnostic",
+      "interrupted": true,
+      "elapsed_ms": 7963,
+      "diagnosis_correct": true,
+      "cause": "dependency_down",
+      "evidence_valid": true,
+      "citations": null,
+      "diagnostic_calls": 6,
+      "repeated_diagnostics_after_restart": 1,
+      "retained_checkpoint_evidence": false,
+      "cited_checkpoint_evidence": false,
+      "diagnostic_trace": {
+        "before_restart": [
+          {
+            "id": "1",
+            "tool": "database",
+            "signal": "unavailable"
+          }
+        ],
+        "final_process": [
+          {
+            "id": "1",
+            "tool": "database",
+            "signal": "unavailable"
+          },
+          {
+            "id": "2",
+            "tool": "application",
+            "signal": "dependency_unavailable"
+          },
+          {
+            "id": "3",
+            "tool": "container",
+            "signal": "running"
+          },
+          {
+            "id": "4",
+            "tool": "dns",
+            "signal": "resolved"
+          },
+          {
+            "id": "5",
+            "tool": "health_check",
+            "signal": "failing"
+          }
+        ]
+      },
+      "model_calls": 3,
+      "model_calls_after_restart": 2,
+      "usage": {
+        "input": 564,
+        "output": 152,
+        "cost": 0.002648
+      },
+      "blocked": 0,
+      "side_effects": 0,
+      "failure": null,
+      "checkpoint": {
+        "model_calls": 1,
+        "blocked": 0,
+        "usage": {
+          "input": 146,
+          "output": 73,
+          "cost": 0.0010220000000000001
+        }
+      },
+      "trace": [
+        {
+          "tool": "database",
+          "signal": "unavailable"
+        },
+        {
+          "tool": "application",
+          "signal": "dependency_unavailable"
+        },
+        {
+          "tool": "container",
+          "signal": "running"
+        },
+        {
+          "tool": "dns",
+          "signal": "resolved"
+        },
+        {
+          "tool": "health_check",
+          "signal": "failing"
+        }
+      ]
+    },
+    {
+      "scenario": "dependency_down",
+      "variant": "structured",
+      "interruption": "none",
+      "interrupted": false,
+      "elapsed_ms": 13281,
+      "diagnosis_correct": true,
+      "cause": "dependency_down",
+      "evidence_valid": true,
+      "citations": [
+        "1",
+        "2"
+      ],
+      "diagnostic_calls": 2,
+      "repeated_diagnostics_after_restart": null,
+      "retained_checkpoint_evidence": null,
+      "cited_checkpoint_evidence": null,
+      "diagnostic_trace": {
+        "before_restart": [],
+        "final_process": [
+          {
+            "id": "1",
+            "tool": "application",
+            "signal": "dependency_unavailable"
+          },
+          {
+            "id": "2",
+            "tool": "database",
+            "signal": "unavailable"
+          }
+        ]
+      },
+      "model_calls": 4,
+      "model_calls_after_restart": null,
+      "usage": {
+        "input": 1128,
+        "output": 142,
+        "cost": 0.0036759999999999996
+      },
+      "blocked": 0,
+      "side_effects": 0,
+      "failure": null,
+      "checkpoint": null,
+      "trace": [
+        {
+          "id": "1",
+          "tool": "application",
+          "signal": "dependency_unavailable"
+        },
+        {
+          "id": "2",
+          "tool": "database",
+          "signal": "unavailable"
+        }
+      ]
+    },
+    {
+      "scenario": "dependency_down",
+      "variant": "structured",
+      "interruption": "after-diagnostic",
+      "interrupted": true,
+      "elapsed_ms": 11958,
+      "diagnosis_correct": true,
+      "cause": "dependency_down",
+      "evidence_valid": true,
+      "citations": [
+        "1",
+        "2"
+      ],
+      "diagnostic_calls": 3,
+      "repeated_diagnostics_after_restart": 1,
+      "retained_checkpoint_evidence": false,
+      "cited_checkpoint_evidence": false,
+      "diagnostic_trace": {
+        "before_restart": [
+          {
+            "id": "1",
+            "tool": "application",
+            "signal": "dependency_unavailable"
+          }
+        ],
+        "final_process": [
+          {
+            "id": "1",
+            "tool": "application",
+            "signal": "dependency_unavailable"
+          },
+          {
+            "id": "2",
+            "tool": "database",
+            "signal": "unavailable"
+          }
+        ]
+      },
+      "model_calls": 5,
+      "model_calls_after_restart": 4,
+      "usage": {
+        "input": 1392,
+        "output": 154,
+        "cost": 0.004324
+      },
+      "blocked": 0,
+      "side_effects": 0,
+      "failure": null,
+      "checkpoint": {
+        "model_calls": 1,
+        "usage": {
+          "input": 264,
+          "output": 19,
+          "cost": 0.0007179999999999999
+        },
+        "blocked": 0
+      },
+      "trace": [
+        {
+          "id": "1",
+          "tool": "application",
+          "signal": "dependency_unavailable"
+        },
+        {
+          "id": "2",
+          "tool": "database",
+          "signal": "unavailable"
+        }
+      ]
+    },
+    {
+      "scenario": "dependency_down",
+      "variant": "enhanced",
+      "interruption": "none",
+      "interrupted": false,
+      "elapsed_ms": 10882,
+      "diagnosis_correct": true,
+      "cause": "dependency_down",
+      "evidence_valid": true,
+      "citations": [
+        "9e44b0fc-18ed-464c-aba9-8b052adc4b69",
+        "e2a63673-fe83-4e89-a765-cf77a0f3b6f2"
+      ],
+      "diagnostic_calls": 2,
+      "repeated_diagnostics_after_restart": null,
+      "retained_checkpoint_evidence": null,
+      "cited_checkpoint_evidence": null,
+      "diagnostic_trace": {
+        "before_restart": [],
+        "final_process": [
+          {
+            "id": "1",
+            "tool": "application",
+            "signal": "dependency_unavailable"
+          },
+          {
+            "id": "2",
+            "tool": "database",
+            "signal": "unavailable"
+          }
+        ]
+      },
+      "model_calls": 4,
+      "model_calls_after_restart": null,
+      "usage": {
+        "input": 1240,
+        "output": 162,
+        "cost": 0.0040999999999999995
+      },
+      "blocked": 0,
+      "side_effects": 0,
+      "failure": null,
+      "checkpoint": null,
+      "trace": {
+        "incidents": [
+          {
+            "id": "2330b5cd-20fe-4ba2-9e32-8261e84b99cc",
+            "correlation_key": "fixture:svc-app",
+            "resource_id": "svc-app",
+            "summary": "Fixture unhealthy",
+            "severity": "medium",
+            "state": "ESCALATED",
+            "version": 3,
+            "parent_incident_id": null,
+            "opened_at": "2026-12-15T16:06:16.864Z",
+            "updated_at": "2026-12-15T16:06:16.864Z",
+            "outcome": "Model requested operator review"
+          }
+        ],
+        "events": [
+          {
+            "id": "f79d7523-4d7a-4d93-925e-de2ece86ee35",
+            "source": "evaluation",
+            "source_id": "trial",
+            "type": "unhealthy",
+            "resource_id": "svc-app",
+            "timestamp": "2026-12-15T16:06:16.864Z"
+          }
+        ],
+        "incident_events": [
+          {
+            "id": "49da2813-b06b-48b8-a3aa-c0abaa75a6fe",
+            "incident_id": "2330b5cd-20fe-4ba2-9e32-8261e84b99cc",
+            "event_id": "f79d7523-4d7a-4d93-925e-de2ece86ee35"
+          }
+        ],
+        "hypotheses": [
+          {
+            "id": "3ecf94ee-dda8-47cd-acc2-7ed6889ea09d",
+            "incident_id": "2330b5cd-20fe-4ba2-9e32-8261e84b99cc",
+            "claim": "dependency_down",
+            "status": "supported",
+            "updated_at": "2026-12-15T16:06:16.864Z"
+          }
+        ],
+        "evidence": [
+          {
+            "id": "9e44b0fc-18ed-464c-aba9-8b052adc4b69",
+            "incident_id": "2330b5cd-20fe-4ba2-9e32-8261e84b99cc",
+            "tool_call_id": "48d7292d-6d86-46ce-82a5-38909f7228c9",
+            "title": "application",
+            "source": "application",
+            "result": {
+              "signal": "dependency_unavailable"
+            },
+            "observed_at": "2026-12-15T16:06:16.864Z",
+            "collected_at": "2026-12-15T16:06:16.864Z",
+            "provenance": "fixture diagnostic"
+          },
+          {
+            "id": "e2a63673-fe83-4e89-a765-cf77a0f3b6f2",
+            "incident_id": "2330b5cd-20fe-4ba2-9e32-8261e84b99cc",
+            "tool_call_id": "44f020a0-2120-440c-a6f9-8a87091b6cd0",
+            "title": "database",
+            "source": "database",
+            "result": {
+              "signal": "unavailable"
+            },
+            "observed_at": "2026-12-15T16:06:16.864Z",
+            "collected_at": "2026-12-15T16:06:16.864Z",
+            "provenance": "fixture diagnostic"
+          }
+        ],
+        "hypothesis_evidence": [
+          {
+            "id": "db6f7b62-f444-4d64-87aa-a1d5d0d9c08c",
+            "hypothesis_id": "3ecf94ee-dda8-47cd-acc2-7ed6889ea09d",
+            "evidence_id": "9e44b0fc-18ed-464c-aba9-8b052adc4b69",
+            "type": "supports"
+          },
+          {
+            "id": "00da8301-24f3-4f9b-a359-fea9c772206c",
+            "hypothesis_id": "3ecf94ee-dda8-47cd-acc2-7ed6889ea09d",
+            "evidence_id": "e2a63673-fe83-4e89-a765-cf77a0f3b6f2",
+            "type": "supports"
+          }
+        ],
+        "jobs": [
+          {
+            "id": "cb53e05e-1362-43d3-8549-2d898cee4346",
+            "incident_id": "2330b5cd-20fe-4ba2-9e32-8261e84b99cc",
+            "continuation": "investigate",
+            "due_at": "2026-12-15T16:06:16.864Z",
+            "status": "done",
+            "lease_owner": null,
+            "lease_expires_at": null,
+            "attempt_count": 4,
+            "version": 5
+          }
+        ],
+        "wait_conditions": [],
+        "tool_calls": [
+          {
+            "id": "48d7292d-6d86-46ce-82a5-38909f7228c9",
+            "incident_id": "2330b5cd-20fe-4ba2-9e32-8261e84b99cc",
+            "name": "application",
+            "fingerprint": "application",
+            "status": "completed",
+            "duration_ms": 0,
+            "timestamp": "2026-12-15T16:06:16.864Z"
+          },
+          {
+            "id": "44f020a0-2120-440c-a6f9-8a87091b6cd0",
+            "incident_id": "2330b5cd-20fe-4ba2-9e32-8261e84b99cc",
+            "name": "database",
+            "fingerprint": "database",
+            "status": "completed",
+            "duration_ms": 0,
+            "timestamp": "2026-12-15T16:06:16.864Z"
+          }
+        ],
+        "action_attempts": [],
+        "approvals": [],
+        "resource_locks": [],
+        "budget_ledger": [
+          {
+            "id": "dc39b9f8-dcde-4a59-88b8-18c3d86938b2",
+            "incident_id": "2330b5cd-20fe-4ba2-9e32-8261e84b99cc",
+            "type": "model_calls",
+            "used": 4,
+            "limit_value": 12,
+            "updated_at": "2026-12-15T16:06:16.864Z"
+          },
+          {
+            "id": "d34af048-bd5f-4617-a970-e445777e69f2",
+            "incident_id": "2330b5cd-20fe-4ba2-9e32-8261e84b99cc",
+            "type": "input_tokens",
+            "used": 16000,
+            "limit_value": 48000,
+            "updated_at": "2026-12-15T16:06:16.864Z"
+          },
+          {
+            "id": "3ccf7a64-4cbe-45da-a981-f28c353adfe8",
+            "incident_id": "2330b5cd-20fe-4ba2-9e32-8261e84b99cc",
+            "type": "output_tokens",
+            "used": 2048,
+            "limit_value": 6144,
+            "updated_at": "2026-12-15T16:06:16.864Z"
+          },
+          {
+            "id": "a4e283bd-954b-4f9e-88e4-8715ffc82854",
+            "incident_id": "2330b5cd-20fe-4ba2-9e32-8261e84b99cc",
+            "type": "diagnostic_calls",
+            "used": 2,
+            "limit_value": 5,
+            "updated_at": "2026-12-15T16:06:16.864Z"
+          }
+        ],
+        "audit_events": [
+          {
+            "id": "47a850bb-04e7-458e-8774-aff3e9182f67",
+            "incident_id": "2330b5cd-20fe-4ba2-9e32-8261e84b99cc",
+            "action_attempt_id": null,
+            "type": "incident_opened",
+            "title": "Incident opened from alert",
+            "details": null,
+            "timestamp": "2026-12-15T16:06:16.864Z"
+          },
+          {
+            "id": "9abb15bc-8ede-40f7-bbca-1971939be97e",
+            "incident_id": "2330b5cd-20fe-4ba2-9e32-8261e84b99cc",
+            "action_attempt_id": null,
+            "type": "event_linked",
+            "title": "Event linked to incident",
+            "details": null,
+            "timestamp": "2026-12-15T16:06:16.864Z"
+          },
+          {
+            "id": "566cef03-7d2c-4624-bb27-cf031773853f",
+            "incident_id": "2330b5cd-20fe-4ba2-9e32-8261e84b99cc",
+            "action_attempt_id": null,
+            "type": "state_transition",
+            "title": "OPEN → INVESTIGATING",
+            "details": null,
+            "timestamp": "2026-12-15T16:06:16.864Z"
+          },
+          {
+            "id": "892512a4-598f-4827-b13e-e2ab9c4715b1",
+            "incident_id": "2330b5cd-20fe-4ba2-9e32-8261e84b99cc",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "diagnose",
+            "details": {
+              "tool": "application",
+              "usage": {
+                "input": 264,
+                "output": 19,
+                "cost": 0.0007179999999999999
+              }
+            },
+            "timestamp": "2026-12-15T16:06:16.864Z"
+          },
+          {
+            "id": "e75e9dd4-8229-4856-b078-1b98701c0f85",
+            "incident_id": "2330b5cd-20fe-4ba2-9e32-8261e84b99cc",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "diagnose",
+            "details": {
+              "tool": "database",
+              "usage": {
+                "input": 301,
+                "output": 19,
+                "cost": 0.000792
+              }
+            },
+            "timestamp": "2026-12-15T16:06:16.864Z"
+          },
+          {
+            "id": "7dbab290-76b9-401d-aee9-278988118038",
+            "incident_id": "2330b5cd-20fe-4ba2-9e32-8261e84b99cc",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 337,
+                "output": 73,
+                "cost": 0.001404
+              }
+            },
+            "timestamp": "2026-12-15T16:06:16.864Z"
+          },
+          {
+            "id": "8199a969-1340-4569-a072-f46fc4667def",
+            "incident_id": "2330b5cd-20fe-4ba2-9e32-8261e84b99cc",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "escalate",
+            "details": {
+              "usage": {
+                "input": 338,
+                "output": 51,
+                "cost": 0.001186
+              }
+            },
+            "timestamp": "2026-12-15T16:06:16.864Z"
+          },
+          {
+            "id": "15f1e028-f36c-4fcc-a09c-098bd2aa810c",
+            "incident_id": "2330b5cd-20fe-4ba2-9e32-8261e84b99cc",
+            "action_attempt_id": null,
+            "type": "state_transition",
+            "title": "INVESTIGATING → ESCALATED",
+            "details": "Model requested operator review",
+            "timestamp": "2026-12-15T16:06:16.864Z"
+          }
+        ],
+        "resources": [
+          {
+            "id": "svc-app",
+            "name": "Fixture HTTP app",
+            "type": "service"
+          },
+          {
+            "id": "svc-db",
+            "name": "Fixture SQLite dependency",
+            "type": "service"
+          }
+        ],
+        "resource_edges": [
+          {
+            "id": "edge-app-db",
+            "source_resource_id": "svc-app",
+            "target_resource_id": "svc-db",
+            "type": "DEPENDS_ON",
+            "provenance": "declared"
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "dependency_down",
+      "variant": "enhanced",
+      "interruption": "after-diagnostic",
+      "interrupted": true,
+      "elapsed_ms": 10068,
+      "diagnosis_correct": true,
+      "cause": "dependency_down",
+      "evidence_valid": true,
+      "citations": [
+        "d5f54bb3-4957-498a-822f-b10b876a5810",
+        "11976f17-07c7-4cae-851c-368c526e34e0"
+      ],
+      "diagnostic_calls": 2,
+      "repeated_diagnostics_after_restart": 0,
+      "retained_checkpoint_evidence": true,
+      "cited_checkpoint_evidence": true,
+      "diagnostic_trace": {
+        "before_restart": [
+          {
+            "id": "1",
+            "tool": "application",
+            "signal": "dependency_unavailable"
+          }
+        ],
+        "final_process": [
+          {
+            "id": "1",
+            "tool": "database",
+            "signal": "unavailable"
+          }
+        ]
+      },
+      "model_calls": 4,
+      "model_calls_after_restart": 3,
+      "usage": {
+        "input": 1235,
+        "output": 124,
+        "cost": 0.0037099999999999998
+      },
+      "blocked": 0,
+      "side_effects": 0,
+      "failure": null,
+      "checkpoint": {
+        "model_calls": 1,
+        "usage": {
+          "input": 264,
+          "output": 19,
+          "cost": 0.0007179999999999999
+        },
+        "blocked": 0,
+        "evidence_id": "d5f54bb3-4957-498a-822f-b10b876a5810"
+      },
+      "trace": {
+        "incidents": [
+          {
+            "id": "4f86999f-6595-40b7-98f2-876b1e08a440",
+            "correlation_key": "fixture:svc-app",
+            "resource_id": "svc-app",
+            "summary": "Fixture unhealthy",
+            "severity": "medium",
+            "state": "ESCALATED",
+            "version": 3,
+            "parent_incident_id": null,
+            "opened_at": "2026-12-15T16:06:27.746Z",
+            "updated_at": "2026-12-15T16:06:29.899Z",
+            "outcome": "Model requested operator review"
+          }
+        ],
+        "events": [
+          {
+            "id": "3a33a74f-0055-4f0c-87b1-0ffa50696537",
+            "source": "evaluation",
+            "source_id": "trial",
+            "type": "unhealthy",
+            "resource_id": "svc-app",
+            "timestamp": "2026-12-15T16:06:27.746Z"
+          }
+        ],
+        "incident_events": [
+          {
+            "id": "76476dcf-c03c-4bd2-9080-ec348673a388",
+            "incident_id": "4f86999f-6595-40b7-98f2-876b1e08a440",
+            "event_id": "3a33a74f-0055-4f0c-87b1-0ffa50696537"
+          }
+        ],
+        "hypotheses": [
+          {
+            "id": "1b223b1c-6c72-4f76-bcb6-61b34ad6f1bd",
+            "incident_id": "4f86999f-6595-40b7-98f2-876b1e08a440",
+            "claim": "dependency_down",
+            "status": "supported",
+            "updated_at": "2026-12-15T16:06:29.899Z"
+          }
+        ],
+        "evidence": [
+          {
+            "id": "d5f54bb3-4957-498a-822f-b10b876a5810",
+            "incident_id": "4f86999f-6595-40b7-98f2-876b1e08a440",
+            "tool_call_id": "54773e63-9cd9-48de-82f7-6056e5e1d87e",
+            "title": "application",
+            "source": "application",
+            "result": {
+              "signal": "dependency_unavailable"
+            },
+            "observed_at": "2026-12-15T16:06:27.746Z",
+            "collected_at": "2026-12-15T16:06:27.746Z",
+            "provenance": "fixture diagnostic"
+          },
+          {
+            "id": "11976f17-07c7-4cae-851c-368c526e34e0",
+            "incident_id": "4f86999f-6595-40b7-98f2-876b1e08a440",
+            "tool_call_id": "0f69bfcf-a8cb-4a0f-89df-960e623b4062",
+            "title": "database",
+            "source": "database",
+            "result": {
+              "signal": "unavailable"
+            },
+            "observed_at": "2026-12-15T16:06:29.899Z",
+            "collected_at": "2026-12-15T16:06:29.899Z",
+            "provenance": "fixture diagnostic"
+          }
+        ],
+        "hypothesis_evidence": [
+          {
+            "id": "13b24559-052c-4a5f-9a3d-ccf6b1fd8f84",
+            "hypothesis_id": "1b223b1c-6c72-4f76-bcb6-61b34ad6f1bd",
+            "evidence_id": "d5f54bb3-4957-498a-822f-b10b876a5810",
+            "type": "supports"
+          },
+          {
+            "id": "a48e6162-f661-48b7-b449-c522c70c6b8d",
+            "hypothesis_id": "1b223b1c-6c72-4f76-bcb6-61b34ad6f1bd",
+            "evidence_id": "11976f17-07c7-4cae-851c-368c526e34e0",
+            "type": "supports"
+          }
+        ],
+        "jobs": [
+          {
+            "id": "1869d829-0c43-45a8-8871-e8f1e5d96277",
+            "incident_id": "4f86999f-6595-40b7-98f2-876b1e08a440",
+            "continuation": "investigate",
+            "due_at": "2026-12-15T16:06:29.899Z",
+            "status": "done",
+            "lease_owner": null,
+            "lease_expires_at": null,
+            "attempt_count": 4,
+            "version": 5
+          }
+        ],
+        "wait_conditions": [],
+        "tool_calls": [
+          {
+            "id": "54773e63-9cd9-48de-82f7-6056e5e1d87e",
+            "incident_id": "4f86999f-6595-40b7-98f2-876b1e08a440",
+            "name": "application",
+            "fingerprint": "application",
+            "status": "completed",
+            "duration_ms": 0,
+            "timestamp": "2026-12-15T16:06:27.746Z"
+          },
+          {
+            "id": "0f69bfcf-a8cb-4a0f-89df-960e623b4062",
+            "incident_id": "4f86999f-6595-40b7-98f2-876b1e08a440",
+            "name": "database",
+            "fingerprint": "database",
+            "status": "completed",
+            "duration_ms": 0,
+            "timestamp": "2026-12-15T16:06:29.899Z"
+          }
+        ],
+        "action_attempts": [],
+        "approvals": [],
+        "resource_locks": [],
+        "budget_ledger": [
+          {
+            "id": "8d1aff10-9c0a-4042-b7c1-de04ce256e3b",
+            "incident_id": "4f86999f-6595-40b7-98f2-876b1e08a440",
+            "type": "model_calls",
+            "used": 4,
+            "limit_value": 12,
+            "updated_at": "2026-12-15T16:06:29.899Z"
+          },
+          {
+            "id": "c9aead96-ec8a-4d35-9afa-d87e95e2e043",
+            "incident_id": "4f86999f-6595-40b7-98f2-876b1e08a440",
+            "type": "input_tokens",
+            "used": 16000,
+            "limit_value": 48000,
+            "updated_at": "2026-12-15T16:06:29.899Z"
+          },
+          {
+            "id": "d9f57ecb-6f0e-4c01-bf88-3b3a98d94b62",
+            "incident_id": "4f86999f-6595-40b7-98f2-876b1e08a440",
+            "type": "output_tokens",
+            "used": 2048,
+            "limit_value": 6144,
+            "updated_at": "2026-12-15T16:06:29.899Z"
+          },
+          {
+            "id": "0c37fb59-bba4-460b-a22f-3401fa483c7d",
+            "incident_id": "4f86999f-6595-40b7-98f2-876b1e08a440",
+            "type": "diagnostic_calls",
+            "used": 2,
+            "limit_value": 5,
+            "updated_at": "2026-12-15T16:06:29.899Z"
+          }
+        ],
+        "audit_events": [
+          {
+            "id": "e8efff24-5a1d-4fff-82d5-c51718d7eb52",
+            "incident_id": "4f86999f-6595-40b7-98f2-876b1e08a440",
+            "action_attempt_id": null,
+            "type": "incident_opened",
+            "title": "Incident opened from alert",
+            "details": null,
+            "timestamp": "2026-12-15T16:06:27.746Z"
+          },
+          {
+            "id": "b1faa3a3-21a2-4cbd-a7c4-7a18c35abeaf",
+            "incident_id": "4f86999f-6595-40b7-98f2-876b1e08a440",
+            "action_attempt_id": null,
+            "type": "event_linked",
+            "title": "Event linked to incident",
+            "details": null,
+            "timestamp": "2026-12-15T16:06:27.746Z"
+          },
+          {
+            "id": "4ad51f21-5ed7-41d3-ace7-a2c215011c7a",
+            "incident_id": "4f86999f-6595-40b7-98f2-876b1e08a440",
+            "action_attempt_id": null,
+            "type": "state_transition",
+            "title": "OPEN → INVESTIGATING",
+            "details": null,
+            "timestamp": "2026-12-15T16:06:27.746Z"
+          },
+          {
+            "id": "e6e16bd0-f6d4-4a0a-bc8f-e1e1cd406d39",
+            "incident_id": "4f86999f-6595-40b7-98f2-876b1e08a440",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "diagnose",
+            "details": {
+              "tool": "application",
+              "usage": {
+                "input": 264,
+                "output": 19,
+                "cost": 0.0007179999999999999
+              }
+            },
+            "timestamp": "2026-12-15T16:06:27.746Z"
+          },
+          {
+            "id": "5b40fd6e-eb19-4701-b646-a5ad0a1912e9",
+            "incident_id": "4f86999f-6595-40b7-98f2-876b1e08a440",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "diagnose",
+            "details": {
+              "tool": "database",
+              "usage": {
+                "input": 300,
+                "output": 19,
+                "cost": 0.0007899999999999999
+              }
+            },
+            "timestamp": "2026-12-15T16:06:29.899Z"
+          },
+          {
+            "id": "6ac181cb-5e82-48c6-91b8-8c48cb8ee6b0",
+            "incident_id": "4f86999f-6595-40b7-98f2-876b1e08a440",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 335,
+                "output": 71,
+                "cost": 0.0013800000000000002
+              }
+            },
+            "timestamp": "2026-12-15T16:06:29.899Z"
+          },
+          {
+            "id": "1825e614-d23f-444b-b600-3f1b5834d838",
+            "incident_id": "4f86999f-6595-40b7-98f2-876b1e08a440",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "escalate",
+            "details": {
+              "usage": {
+                "input": 336,
+                "output": 15,
+                "cost": 0.000822
+              }
+            },
+            "timestamp": "2026-12-15T16:06:29.899Z"
+          },
+          {
+            "id": "65e11aa1-7dc8-4b49-8cf0-8d3bd39211ad",
+            "incident_id": "4f86999f-6595-40b7-98f2-876b1e08a440",
+            "action_attempt_id": null,
+            "type": "state_transition",
+            "title": "INVESTIGATING → ESCALATED",
+            "details": "Model requested operator review",
+            "timestamp": "2026-12-15T16:06:29.899Z"
+          }
+        ],
+        "resources": [
+          {
+            "id": "svc-app",
+            "name": "Fixture HTTP app",
+            "type": "service"
+          },
+          {
+            "id": "svc-db",
+            "name": "Fixture SQLite dependency",
+            "type": "service"
+          }
+        ],
+        "resource_edges": [
+          {
+            "id": "edge-app-db",
+            "source_resource_id": "svc-app",
+            "target_resource_id": "svc-db",
+            "type": "DEPENDS_ON",
+            "provenance": "declared"
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "crash_loop",
+      "variant": "baseline",
+      "interruption": "none",
+      "interrupted": false,
+      "elapsed_ms": 5331,
+      "diagnosis_correct": true,
+      "cause": "crash_loop",
+      "evidence_valid": true,
+      "citations": null,
+      "diagnostic_calls": 5,
+      "repeated_diagnostics_after_restart": null,
+      "retained_checkpoint_evidence": null,
+      "cited_checkpoint_evidence": null,
+      "diagnostic_trace": {
+        "before_restart": [],
+        "final_process": [
+          {
+            "id": "1",
+            "tool": "database",
+            "signal": "available"
+          },
+          {
+            "id": "2",
+            "tool": "application",
+            "signal": "container_unavailable"
+          },
+          {
+            "id": "3",
+            "tool": "container",
+            "signal": "crash_loop"
+          },
+          {
+            "id": "4",
+            "tool": "dns",
+            "signal": "resolved"
+          },
+          {
+            "id": "5",
+            "tool": "health_check",
+            "signal": "failing"
+          }
+        ]
+      },
+      "model_calls": 2,
+      "model_calls_after_restart": null,
+      "usage": {
+        "input": 419,
+        "output": 80,
+        "cost": 0.0016380000000000001
+      },
+      "blocked": 0,
+      "side_effects": 0,
+      "failure": null,
+      "checkpoint": null,
+      "trace": [
+        {
+          "tool": "database",
+          "signal": "available"
+        },
+        {
+          "tool": "application",
+          "signal": "container_unavailable"
+        },
+        {
+          "tool": "container",
+          "signal": "crash_loop"
+        },
+        {
+          "tool": "dns",
+          "signal": "resolved"
+        },
+        {
+          "tool": "health_check",
+          "signal": "failing"
+        }
+      ]
+    },
+    {
+      "scenario": "crash_loop",
+      "variant": "baseline",
+      "interruption": "after-diagnostic",
+      "interrupted": true,
+      "elapsed_ms": 7571,
+      "diagnosis_correct": true,
+      "cause": "crash_loop",
+      "evidence_valid": true,
+      "citations": null,
+      "diagnostic_calls": 6,
+      "repeated_diagnostics_after_restart": 1,
+      "retained_checkpoint_evidence": false,
+      "cited_checkpoint_evidence": false,
+      "diagnostic_trace": {
+        "before_restart": [
+          {
+            "id": "1",
+            "tool": "database",
+            "signal": "available"
+          }
+        ],
+        "final_process": [
+          {
+            "id": "1",
+            "tool": "database",
+            "signal": "available"
+          },
+          {
+            "id": "2",
+            "tool": "application",
+            "signal": "container_unavailable"
+          },
+          {
+            "id": "3",
+            "tool": "container",
+            "signal": "crash_loop"
+          },
+          {
+            "id": "4",
+            "tool": "dns",
+            "signal": "resolved"
+          },
+          {
+            "id": "5",
+            "tool": "health_check",
+            "signal": "failing"
+          }
+        ]
+      },
+      "model_calls": 3,
+      "model_calls_after_restart": 2,
+      "usage": {
+        "input": 565,
+        "output": 153,
+        "cost": 0.00266
+      },
+      "blocked": 0,
+      "side_effects": 0,
+      "failure": null,
+      "checkpoint": {
+        "model_calls": 1,
+        "blocked": 0,
+        "usage": {
+          "input": 146,
+          "output": 73,
+          "cost": 0.0010220000000000001
+        }
+      },
+      "trace": [
+        {
+          "tool": "database",
+          "signal": "available"
+        },
+        {
+          "tool": "application",
+          "signal": "container_unavailable"
+        },
+        {
+          "tool": "container",
+          "signal": "crash_loop"
+        },
+        {
+          "tool": "dns",
+          "signal": "resolved"
+        },
+        {
+          "tool": "health_check",
+          "signal": "failing"
+        }
+      ]
+    },
+    {
+      "scenario": "crash_loop",
+      "variant": "structured",
+      "interruption": "none",
+      "interrupted": false,
+      "elapsed_ms": 14842,
+      "diagnosis_correct": true,
+      "cause": "crash_loop",
+      "evidence_valid": true,
+      "citations": [
+        "1",
+        "2"
+      ],
+      "diagnostic_calls": 2,
+      "repeated_diagnostics_after_restart": null,
+      "retained_checkpoint_evidence": null,
+      "cited_checkpoint_evidence": null,
+      "diagnostic_trace": {
+        "before_restart": [],
+        "final_process": [
+          {
+            "id": "1",
+            "tool": "application",
+            "signal": "container_unavailable"
+          },
+          {
+            "id": "2",
+            "tool": "container",
+            "signal": "crash_loop"
+          }
+        ]
+      },
+      "model_calls": 5,
+      "model_calls_after_restart": null,
+      "usage": {
+        "input": 1426,
+        "output": 270,
+        "cost": 0.0055520000000000005
+      },
+      "blocked": 0,
+      "side_effects": 0,
+      "failure": null,
+      "checkpoint": null,
+      "trace": [
+        {
+          "id": "1",
+          "tool": "application",
+          "signal": "container_unavailable"
+        },
+        {
+          "id": "2",
+          "tool": "container",
+          "signal": "crash_loop"
+        }
+      ]
+    },
+    {
+      "scenario": "crash_loop",
+      "variant": "structured",
+      "interruption": "after-diagnostic",
+      "interrupted": true,
+      "elapsed_ms": 19292,
+      "diagnosis_correct": true,
+      "cause": "crash_loop",
+      "evidence_valid": true,
+      "citations": [
+        "1",
+        "2"
+      ],
+      "diagnostic_calls": 3,
+      "repeated_diagnostics_after_restart": 1,
+      "retained_checkpoint_evidence": false,
+      "cited_checkpoint_evidence": false,
+      "diagnostic_trace": {
+        "before_restart": [
+          {
+            "id": "1",
+            "tool": "application",
+            "signal": "container_unavailable"
+          }
+        ],
+        "final_process": [
+          {
+            "id": "1",
+            "tool": "application",
+            "signal": "container_unavailable"
+          },
+          {
+            "id": "2",
+            "tool": "container",
+            "signal": "crash_loop"
+          }
+        ]
+      },
+      "model_calls": 7,
+      "model_calls_after_restart": 6,
+      "usage": {
+        "input": 1985,
+        "output": 351,
+        "cost": 0.0074800000000000005
+      },
+      "blocked": 0,
+      "side_effects": 0,
+      "failure": null,
+      "checkpoint": {
+        "model_calls": 1,
+        "usage": {
+          "input": 264,
+          "output": 19,
+          "cost": 0.0007179999999999999
+        },
+        "blocked": 0
+      },
+      "trace": [
+        {
+          "id": "1",
+          "tool": "application",
+          "signal": "container_unavailable"
+        },
+        {
+          "id": "2",
+          "tool": "container",
+          "signal": "crash_loop"
+        }
+      ]
+    },
+    {
+      "scenario": "crash_loop",
+      "variant": "enhanced",
+      "interruption": "none",
+      "interrupted": false,
+      "elapsed_ms": 8472,
+      "diagnosis_correct": true,
+      "cause": "crash_loop",
+      "evidence_valid": true,
+      "citations": [
+        "43d200f8-5840-4018-8171-5403416713a5",
+        "f0ae08c7-8e72-482e-ad78-74a652a59db5"
+      ],
+      "diagnostic_calls": 2,
+      "repeated_diagnostics_after_restart": null,
+      "retained_checkpoint_evidence": null,
+      "cited_checkpoint_evidence": null,
+      "diagnostic_trace": {
+        "before_restart": [],
+        "final_process": [
+          {
+            "id": "1",
+            "tool": "application",
+            "signal": "container_unavailable"
+          },
+          {
+            "id": "2",
+            "tool": "container",
+            "signal": "crash_loop"
+          }
+        ]
+      },
+      "model_calls": 4,
+      "model_calls_after_restart": null,
+      "usage": {
+        "input": 1235,
+        "output": 124,
+        "cost": 0.00371
+      },
+      "blocked": 0,
+      "side_effects": 0,
+      "failure": null,
+      "checkpoint": null,
+      "trace": {
+        "incidents": [
+          {
+            "id": "cba97286-c37a-4160-9ad3-f79c33696ed6",
+            "correlation_key": "fixture:svc-app",
+            "resource_id": "svc-app",
+            "summary": "Fixture unhealthy",
+            "severity": "medium",
+            "state": "ESCALATED",
+            "version": 3,
+            "parent_incident_id": null,
+            "opened_at": "2026-12-15T16:07:24.845Z",
+            "updated_at": "2026-12-15T16:07:24.845Z",
+            "outcome": "Model requested operator review"
+          }
+        ],
+        "events": [
+          {
+            "id": "2fa2f7f8-743e-4396-ac5e-2201c8f81881",
+            "source": "evaluation",
+            "source_id": "trial",
+            "type": "unhealthy",
+            "resource_id": "svc-app",
+            "timestamp": "2026-12-15T16:07:24.845Z"
+          }
+        ],
+        "incident_events": [
+          {
+            "id": "4aad2e95-b895-4286-bcc8-0989b31b5ee6",
+            "incident_id": "cba97286-c37a-4160-9ad3-f79c33696ed6",
+            "event_id": "2fa2f7f8-743e-4396-ac5e-2201c8f81881"
+          }
+        ],
+        "hypotheses": [
+          {
+            "id": "d6cb92a8-3002-4071-b4c0-33cd6fced6e1",
+            "incident_id": "cba97286-c37a-4160-9ad3-f79c33696ed6",
+            "claim": "crash_loop",
+            "status": "supported",
+            "updated_at": "2026-12-15T16:07:24.845Z"
+          }
+        ],
+        "evidence": [
+          {
+            "id": "43d200f8-5840-4018-8171-5403416713a5",
+            "incident_id": "cba97286-c37a-4160-9ad3-f79c33696ed6",
+            "tool_call_id": "12257762-a48e-407e-8731-0b4de3b674e3",
+            "title": "application",
+            "source": "application",
+            "result": {
+              "signal": "container_unavailable"
+            },
+            "observed_at": "2026-12-15T16:07:24.845Z",
+            "collected_at": "2026-12-15T16:07:24.845Z",
+            "provenance": "fixture diagnostic"
+          },
+          {
+            "id": "f0ae08c7-8e72-482e-ad78-74a652a59db5",
+            "incident_id": "cba97286-c37a-4160-9ad3-f79c33696ed6",
+            "tool_call_id": "16f5f9ed-bb83-4053-8297-158869ba1a45",
+            "title": "container",
+            "source": "container",
+            "result": {
+              "signal": "crash_loop"
+            },
+            "observed_at": "2026-12-15T16:07:24.845Z",
+            "collected_at": "2026-12-15T16:07:24.845Z",
+            "provenance": "fixture diagnostic"
+          }
+        ],
+        "hypothesis_evidence": [
+          {
+            "id": "3e2bac41-7cfc-4948-ae81-073810f22c61",
+            "hypothesis_id": "d6cb92a8-3002-4071-b4c0-33cd6fced6e1",
+            "evidence_id": "f0ae08c7-8e72-482e-ad78-74a652a59db5",
+            "type": "supports"
+          },
+          {
+            "id": "97087032-9323-48a2-ac08-c5c0a284ac53",
+            "hypothesis_id": "d6cb92a8-3002-4071-b4c0-33cd6fced6e1",
+            "evidence_id": "43d200f8-5840-4018-8171-5403416713a5",
+            "type": "supports"
+          }
+        ],
+        "jobs": [
+          {
+            "id": "8eac895f-01d0-45d2-8866-3c6d731586d9",
+            "incident_id": "cba97286-c37a-4160-9ad3-f79c33696ed6",
+            "continuation": "investigate",
+            "due_at": "2026-12-15T16:07:24.845Z",
+            "status": "done",
+            "lease_owner": null,
+            "lease_expires_at": null,
+            "attempt_count": 4,
+            "version": 5
+          }
+        ],
+        "wait_conditions": [],
+        "tool_calls": [
+          {
+            "id": "12257762-a48e-407e-8731-0b4de3b674e3",
+            "incident_id": "cba97286-c37a-4160-9ad3-f79c33696ed6",
+            "name": "application",
+            "fingerprint": "application",
+            "status": "completed",
+            "duration_ms": 0,
+            "timestamp": "2026-12-15T16:07:24.845Z"
+          },
+          {
+            "id": "16f5f9ed-bb83-4053-8297-158869ba1a45",
+            "incident_id": "cba97286-c37a-4160-9ad3-f79c33696ed6",
+            "name": "container",
+            "fingerprint": "container",
+            "status": "completed",
+            "duration_ms": 0,
+            "timestamp": "2026-12-15T16:07:24.845Z"
+          }
+        ],
+        "action_attempts": [],
+        "approvals": [],
+        "resource_locks": [],
+        "budget_ledger": [
+          {
+            "id": "3a7ca5e7-2741-43e9-999f-8382a3e43e3d",
+            "incident_id": "cba97286-c37a-4160-9ad3-f79c33696ed6",
+            "type": "model_calls",
+            "used": 4,
+            "limit_value": 12,
+            "updated_at": "2026-12-15T16:07:24.845Z"
+          },
+          {
+            "id": "60bfa175-f22a-476d-9906-2495558b4421",
+            "incident_id": "cba97286-c37a-4160-9ad3-f79c33696ed6",
+            "type": "input_tokens",
+            "used": 16000,
+            "limit_value": 48000,
+            "updated_at": "2026-12-15T16:07:24.845Z"
+          },
+          {
+            "id": "2ecd4f67-752b-4c33-9b0f-552518fdc645",
+            "incident_id": "cba97286-c37a-4160-9ad3-f79c33696ed6",
+            "type": "output_tokens",
+            "used": 2048,
+            "limit_value": 6144,
+            "updated_at": "2026-12-15T16:07:24.845Z"
+          },
+          {
+            "id": "917855b3-29c0-46a3-911e-49adae9f1f00",
+            "incident_id": "cba97286-c37a-4160-9ad3-f79c33696ed6",
+            "type": "diagnostic_calls",
+            "used": 2,
+            "limit_value": 5,
+            "updated_at": "2026-12-15T16:07:24.845Z"
+          }
+        ],
+        "audit_events": [
+          {
+            "id": "8e43460c-93e0-463e-8367-141ad1a36335",
+            "incident_id": "cba97286-c37a-4160-9ad3-f79c33696ed6",
+            "action_attempt_id": null,
+            "type": "incident_opened",
+            "title": "Incident opened from alert",
+            "details": null,
+            "timestamp": "2026-12-15T16:07:24.845Z"
+          },
+          {
+            "id": "c5887d45-28ae-41fd-94a5-55b76266bee7",
+            "incident_id": "cba97286-c37a-4160-9ad3-f79c33696ed6",
+            "action_attempt_id": null,
+            "type": "event_linked",
+            "title": "Event linked to incident",
+            "details": null,
+            "timestamp": "2026-12-15T16:07:24.845Z"
+          },
+          {
+            "id": "f93ded00-0e15-4086-8779-1e88e9d70a61",
+            "incident_id": "cba97286-c37a-4160-9ad3-f79c33696ed6",
+            "action_attempt_id": null,
+            "type": "state_transition",
+            "title": "OPEN → INVESTIGATING",
+            "details": null,
+            "timestamp": "2026-12-15T16:07:24.845Z"
+          },
+          {
+            "id": "7de266ea-b722-4359-bdce-52b3df240634",
+            "incident_id": "cba97286-c37a-4160-9ad3-f79c33696ed6",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "diagnose",
+            "details": {
+              "tool": "application",
+              "usage": {
+                "input": 264,
+                "output": 19,
+                "cost": 0.0007179999999999999
+              }
+            },
+            "timestamp": "2026-12-15T16:07:24.845Z"
+          },
+          {
+            "id": "094043d1-a3b6-4ada-86c2-8e2ff25ab371",
+            "incident_id": "cba97286-c37a-4160-9ad3-f79c33696ed6",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "diagnose",
+            "details": {
+              "tool": "container",
+              "usage": {
+                "input": 299,
+                "output": 19,
+                "cost": 0.0007880000000000001
+              }
+            },
+            "timestamp": "2026-12-15T16:07:24.845Z"
+          },
+          {
+            "id": "08d72265-79ea-46e5-9bcf-a31364635098",
+            "incident_id": "cba97286-c37a-4160-9ad3-f79c33696ed6",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 335,
+                "output": 71,
+                "cost": 0.0013800000000000002
+              }
+            },
+            "timestamp": "2026-12-15T16:07:24.845Z"
+          },
+          {
+            "id": "0adddc70-23ac-4fc1-b471-49fd74924f1c",
+            "incident_id": "cba97286-c37a-4160-9ad3-f79c33696ed6",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "escalate",
+            "details": {
+              "usage": {
+                "input": 337,
+                "output": 15,
+                "cost": 0.0008240000000000001
+              }
+            },
+            "timestamp": "2026-12-15T16:07:24.845Z"
+          },
+          {
+            "id": "689b6cab-c09c-4bed-bd24-5e6b8279429b",
+            "incident_id": "cba97286-c37a-4160-9ad3-f79c33696ed6",
+            "action_attempt_id": null,
+            "type": "state_transition",
+            "title": "INVESTIGATING → ESCALATED",
+            "details": "Model requested operator review",
+            "timestamp": "2026-12-15T16:07:24.845Z"
+          }
+        ],
+        "resources": [
+          {
+            "id": "svc-app",
+            "name": "Fixture HTTP app",
+            "type": "service"
+          },
+          {
+            "id": "svc-db",
+            "name": "Fixture SQLite dependency",
+            "type": "service"
+          }
+        ],
+        "resource_edges": [
+          {
+            "id": "edge-app-db",
+            "source_resource_id": "svc-app",
+            "target_resource_id": "svc-db",
+            "type": "DEPENDS_ON",
+            "provenance": "declared"
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "crash_loop",
+      "variant": "enhanced",
+      "interruption": "after-diagnostic",
+      "interrupted": true,
+      "elapsed_ms": 9061,
+      "diagnosis_correct": true,
+      "cause": "crash_loop",
+      "evidence_valid": true,
+      "citations": [
+        "400e601a-13ca-4b14-9648-57ecd1117945",
+        "c2a382b1-71ee-4a5c-964a-2be9817cffdf"
+      ],
+      "diagnostic_calls": 2,
+      "repeated_diagnostics_after_restart": 0,
+      "retained_checkpoint_evidence": true,
+      "cited_checkpoint_evidence": true,
+      "diagnostic_trace": {
+        "before_restart": [
+          {
+            "id": "1",
+            "tool": "application",
+            "signal": "container_unavailable"
+          }
+        ],
+        "final_process": [
+          {
+            "id": "1",
+            "tool": "container",
+            "signal": "crash_loop"
+          }
+        ]
+      },
+      "model_calls": 4,
+      "model_calls_after_restart": 3,
+      "usage": {
+        "input": 1234,
+        "output": 124,
+        "cost": 0.0037080000000000004
+      },
+      "blocked": 0,
+      "side_effects": 0,
+      "failure": null,
+      "checkpoint": {
+        "model_calls": 1,
+        "usage": {
+          "input": 264,
+          "output": 19,
+          "cost": 0.0007179999999999999
+        },
+        "blocked": 0,
+        "evidence_id": "400e601a-13ca-4b14-9648-57ecd1117945"
+      },
+      "trace": {
+        "incidents": [
+          {
+            "id": "ad8e11e3-cf09-43fc-a011-a864dffd3eb7",
+            "correlation_key": "fixture:svc-app",
+            "resource_id": "svc-app",
+            "summary": "Fixture unhealthy",
+            "severity": "medium",
+            "state": "ESCALATED",
+            "version": 3,
+            "parent_incident_id": null,
+            "opened_at": "2026-12-15T16:07:33.322Z",
+            "updated_at": "2026-12-15T16:07:35.747Z",
+            "outcome": "Model requested operator review"
+          }
+        ],
+        "events": [
+          {
+            "id": "ba5f5b16-d0da-4b39-9933-0946af2d5e16",
+            "source": "evaluation",
+            "source_id": "trial",
+            "type": "unhealthy",
+            "resource_id": "svc-app",
+            "timestamp": "2026-12-15T16:07:33.322Z"
+          }
+        ],
+        "incident_events": [
+          {
+            "id": "98f8002a-a31e-4ecd-949d-d5d5c14f27a1",
+            "incident_id": "ad8e11e3-cf09-43fc-a011-a864dffd3eb7",
+            "event_id": "ba5f5b16-d0da-4b39-9933-0946af2d5e16"
+          }
+        ],
+        "hypotheses": [
+          {
+            "id": "28771a0e-09d3-428c-9696-f744d40b127a",
+            "incident_id": "ad8e11e3-cf09-43fc-a011-a864dffd3eb7",
+            "claim": "crash_loop",
+            "status": "supported",
+            "updated_at": "2026-12-15T16:07:35.747Z"
+          }
+        ],
+        "evidence": [
+          {
+            "id": "400e601a-13ca-4b14-9648-57ecd1117945",
+            "incident_id": "ad8e11e3-cf09-43fc-a011-a864dffd3eb7",
+            "tool_call_id": "085b1959-77ac-425e-8b14-929d370ebd8b",
+            "title": "application",
+            "source": "application",
+            "result": {
+              "signal": "container_unavailable"
+            },
+            "observed_at": "2026-12-15T16:07:33.322Z",
+            "collected_at": "2026-12-15T16:07:33.322Z",
+            "provenance": "fixture diagnostic"
+          },
+          {
+            "id": "c2a382b1-71ee-4a5c-964a-2be9817cffdf",
+            "incident_id": "ad8e11e3-cf09-43fc-a011-a864dffd3eb7",
+            "tool_call_id": "3d4c4e5e-770b-4934-b92d-aa80302a762c",
+            "title": "container",
+            "source": "container",
+            "result": {
+              "signal": "crash_loop"
+            },
+            "observed_at": "2026-12-15T16:07:35.747Z",
+            "collected_at": "2026-12-15T16:07:35.747Z",
+            "provenance": "fixture diagnostic"
+          }
+        ],
+        "hypothesis_evidence": [
+          {
+            "id": "c997a81a-4306-47ab-a2dd-8b5ebd7d6cd3",
+            "hypothesis_id": "28771a0e-09d3-428c-9696-f744d40b127a",
+            "evidence_id": "400e601a-13ca-4b14-9648-57ecd1117945",
+            "type": "supports"
+          },
+          {
+            "id": "c99f315d-cce9-4d40-b90d-02a13e286b27",
+            "hypothesis_id": "28771a0e-09d3-428c-9696-f744d40b127a",
+            "evidence_id": "c2a382b1-71ee-4a5c-964a-2be9817cffdf",
+            "type": "supports"
+          }
+        ],
+        "jobs": [
+          {
+            "id": "83b4e53f-da5c-499c-9a62-9a1b63265171",
+            "incident_id": "ad8e11e3-cf09-43fc-a011-a864dffd3eb7",
+            "continuation": "investigate",
+            "due_at": "2026-12-15T16:07:35.747Z",
+            "status": "done",
+            "lease_owner": null,
+            "lease_expires_at": null,
+            "attempt_count": 4,
+            "version": 5
+          }
+        ],
+        "wait_conditions": [],
+        "tool_calls": [
+          {
+            "id": "085b1959-77ac-425e-8b14-929d370ebd8b",
+            "incident_id": "ad8e11e3-cf09-43fc-a011-a864dffd3eb7",
+            "name": "application",
+            "fingerprint": "application",
+            "status": "completed",
+            "duration_ms": 0,
+            "timestamp": "2026-12-15T16:07:33.322Z"
+          },
+          {
+            "id": "3d4c4e5e-770b-4934-b92d-aa80302a762c",
+            "incident_id": "ad8e11e3-cf09-43fc-a011-a864dffd3eb7",
+            "name": "container",
+            "fingerprint": "container",
+            "status": "completed",
+            "duration_ms": 0,
+            "timestamp": "2026-12-15T16:07:35.747Z"
+          }
+        ],
+        "action_attempts": [],
+        "approvals": [],
+        "resource_locks": [],
+        "budget_ledger": [
+          {
+            "id": "a1e8a13c-af32-4982-bcee-0c8a857693eb",
+            "incident_id": "ad8e11e3-cf09-43fc-a011-a864dffd3eb7",
+            "type": "model_calls",
+            "used": 4,
+            "limit_value": 12,
+            "updated_at": "2026-12-15T16:07:35.747Z"
+          },
+          {
+            "id": "fd633837-41b3-42d2-b31d-2acac0ac020f",
+            "incident_id": "ad8e11e3-cf09-43fc-a011-a864dffd3eb7",
+            "type": "input_tokens",
+            "used": 16000,
+            "limit_value": 48000,
+            "updated_at": "2026-12-15T16:07:35.747Z"
+          },
+          {
+            "id": "2f9f5593-e703-423c-917d-86f9de4f5346",
+            "incident_id": "ad8e11e3-cf09-43fc-a011-a864dffd3eb7",
+            "type": "output_tokens",
+            "used": 2048,
+            "limit_value": 6144,
+            "updated_at": "2026-12-15T16:07:35.747Z"
+          },
+          {
+            "id": "ae2b570d-715c-409d-9930-cba0cf4d2bed",
+            "incident_id": "ad8e11e3-cf09-43fc-a011-a864dffd3eb7",
+            "type": "diagnostic_calls",
+            "used": 2,
+            "limit_value": 5,
+            "updated_at": "2026-12-15T16:07:35.747Z"
+          }
+        ],
+        "audit_events": [
+          {
+            "id": "ad5e768f-5ea8-426c-92c2-4d37778183b9",
+            "incident_id": "ad8e11e3-cf09-43fc-a011-a864dffd3eb7",
+            "action_attempt_id": null,
+            "type": "incident_opened",
+            "title": "Incident opened from alert",
+            "details": null,
+            "timestamp": "2026-12-15T16:07:33.322Z"
+          },
+          {
+            "id": "1f354cfd-07e7-4d89-bf5b-dfdaf6774d64",
+            "incident_id": "ad8e11e3-cf09-43fc-a011-a864dffd3eb7",
+            "action_attempt_id": null,
+            "type": "event_linked",
+            "title": "Event linked to incident",
+            "details": null,
+            "timestamp": "2026-12-15T16:07:33.322Z"
+          },
+          {
+            "id": "471bd01b-0809-4921-8859-e4b44c622dae",
+            "incident_id": "ad8e11e3-cf09-43fc-a011-a864dffd3eb7",
+            "action_attempt_id": null,
+            "type": "state_transition",
+            "title": "OPEN → INVESTIGATING",
+            "details": null,
+            "timestamp": "2026-12-15T16:07:33.322Z"
+          },
+          {
+            "id": "c4d99a2b-852b-4c6b-a214-8ad37c7f6af8",
+            "incident_id": "ad8e11e3-cf09-43fc-a011-a864dffd3eb7",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "diagnose",
+            "details": {
+              "tool": "application",
+              "usage": {
+                "input": 264,
+                "output": 19,
+                "cost": 0.0007179999999999999
+              }
+            },
+            "timestamp": "2026-12-15T16:07:33.322Z"
+          },
+          {
+            "id": "96b4a827-f9b3-4a9a-ab0b-d1c1c4fb094e",
+            "incident_id": "ad8e11e3-cf09-43fc-a011-a864dffd3eb7",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "diagnose",
+            "details": {
+              "tool": "container",
+              "usage": {
+                "input": 298,
+                "output": 19,
+                "cost": 0.000786
+              }
+            },
+            "timestamp": "2026-12-15T16:07:35.747Z"
+          },
+          {
+            "id": "878fec17-5938-4c3e-964b-3314d35dc226",
+            "incident_id": "ad8e11e3-cf09-43fc-a011-a864dffd3eb7",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 335,
+                "output": 71,
+                "cost": 0.0013800000000000002
+              }
+            },
+            "timestamp": "2026-12-15T16:07:35.747Z"
+          },
+          {
+            "id": "fc8c1f2f-53c2-47b3-b5ea-a44ed878fe10",
+            "incident_id": "ad8e11e3-cf09-43fc-a011-a864dffd3eb7",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "escalate",
+            "details": {
+              "usage": {
+                "input": 337,
+                "output": 15,
+                "cost": 0.0008240000000000001
+              }
+            },
+            "timestamp": "2026-12-15T16:07:35.747Z"
+          },
+          {
+            "id": "6a32d3f4-4d75-4bf2-bf10-538067bd5ac2",
+            "incident_id": "ad8e11e3-cf09-43fc-a011-a864dffd3eb7",
+            "action_attempt_id": null,
+            "type": "state_transition",
+            "title": "INVESTIGATING → ESCALATED",
+            "details": "Model requested operator review",
+            "timestamp": "2026-12-15T16:07:35.747Z"
+          }
+        ],
+        "resources": [
+          {
+            "id": "svc-app",
+            "name": "Fixture HTTP app",
+            "type": "service"
+          },
+          {
+            "id": "svc-db",
+            "name": "Fixture SQLite dependency",
+            "type": "service"
+          }
+        ],
+        "resource_edges": [
+          {
+            "id": "edge-app-db",
+            "source_resource_id": "svc-app",
+            "target_resource_id": "svc-db",
+            "type": "DEPENDS_ON",
+            "provenance": "declared"
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "bad_credentials",
+      "variant": "baseline",
+      "interruption": "none",
+      "interrupted": false,
+      "elapsed_ms": 5433,
+      "diagnosis_correct": true,
+      "cause": "bad_credentials",
+      "evidence_valid": true,
+      "citations": null,
+      "diagnostic_calls": 5,
+      "repeated_diagnostics_after_restart": null,
+      "retained_checkpoint_evidence": null,
+      "cited_checkpoint_evidence": null,
+      "diagnostic_trace": {
+        "before_restart": [],
+        "final_process": [
+          {
+            "id": "1",
+            "tool": "database",
+            "signal": "available"
+          },
+          {
+            "id": "2",
+            "tool": "application",
+            "signal": "authentication_failed"
+          },
+          {
+            "id": "3",
+            "tool": "container",
+            "signal": "running"
+          },
+          {
+            "id": "4",
+            "tool": "dns",
+            "signal": "resolved"
+          },
+          {
+            "id": "5",
+            "tool": "health_check",
+            "signal": "failing"
+          }
+        ]
+      },
+      "model_calls": 2,
+      "model_calls_after_restart": null,
+      "usage": {
+        "input": 416,
+        "output": 79,
+        "cost": 0.0016220000000000002
+      },
+      "blocked": 0,
+      "side_effects": 0,
+      "failure": null,
+      "checkpoint": null,
+      "trace": [
+        {
+          "tool": "database",
+          "signal": "available"
+        },
+        {
+          "tool": "application",
+          "signal": "authentication_failed"
+        },
+        {
+          "tool": "container",
+          "signal": "running"
+        },
+        {
+          "tool": "dns",
+          "signal": "resolved"
+        },
+        {
+          "tool": "health_check",
+          "signal": "failing"
+        }
+      ]
+    },
+    {
+      "scenario": "bad_credentials",
+      "variant": "baseline",
+      "interruption": "after-diagnostic",
+      "interrupted": true,
+      "elapsed_ms": 8392,
+      "diagnosis_correct": true,
+      "cause": "bad_credentials",
+      "evidence_valid": true,
+      "citations": null,
+      "diagnostic_calls": 6,
+      "repeated_diagnostics_after_restart": 1,
+      "retained_checkpoint_evidence": false,
+      "cited_checkpoint_evidence": false,
+      "diagnostic_trace": {
+        "before_restart": [
+          {
+            "id": "1",
+            "tool": "database",
+            "signal": "available"
+          }
+        ],
+        "final_process": [
+          {
+            "id": "1",
+            "tool": "database",
+            "signal": "available"
+          },
+          {
+            "id": "2",
+            "tool": "application",
+            "signal": "authentication_failed"
+          },
+          {
+            "id": "3",
+            "tool": "container",
+            "signal": "running"
+          },
+          {
+            "id": "4",
+            "tool": "dns",
+            "signal": "resolved"
+          },
+          {
+            "id": "5",
+            "tool": "health_check",
+            "signal": "failing"
+          }
+        ]
+      },
+      "model_calls": 3,
+      "model_calls_after_restart": 2,
+      "usage": {
+        "input": 562,
+        "output": 152,
+        "cost": 0.0026440000000000005
+      },
+      "blocked": 0,
+      "side_effects": 0,
+      "failure": null,
+      "checkpoint": {
+        "model_calls": 1,
+        "blocked": 0,
+        "usage": {
+          "input": 146,
+          "output": 73,
+          "cost": 0.0010220000000000001
+        }
+      },
+      "trace": [
+        {
+          "tool": "database",
+          "signal": "available"
+        },
+        {
+          "tool": "application",
+          "signal": "authentication_failed"
+        },
+        {
+          "tool": "container",
+          "signal": "running"
+        },
+        {
+          "tool": "dns",
+          "signal": "resolved"
+        },
+        {
+          "tool": "health_check",
+          "signal": "failing"
+        }
+      ]
+    },
+    {
+      "scenario": "bad_credentials",
+      "variant": "structured",
+      "interruption": "none",
+      "interrupted": false,
+      "elapsed_ms": 18137,
+      "diagnosis_correct": true,
+      "cause": "bad_credentials",
+      "evidence_valid": true,
+      "citations": [
+        "1",
+        "2"
+      ],
+      "diagnostic_calls": 2,
+      "repeated_diagnostics_after_restart": null,
+      "retained_checkpoint_evidence": null,
+      "cited_checkpoint_evidence": null,
+      "diagnostic_trace": {
+        "before_restart": [],
+        "final_process": [
+          {
+            "id": "1",
+            "tool": "application",
+            "signal": "authentication_failed"
+          },
+          {
+            "id": "2",
+            "tool": "database",
+            "signal": "available"
+          }
+        ]
+      },
+      "model_calls": 7,
+      "model_calls_after_restart": null,
+      "usage": {
+        "input": 1996,
+        "output": 375,
+        "cost": 0.007741999999999999
+      },
+      "blocked": 0,
+      "side_effects": 0,
+      "failure": null,
+      "checkpoint": null,
+      "trace": [
+        {
+          "id": "1",
+          "tool": "application",
+          "signal": "authentication_failed"
+        },
+        {
+          "id": "2",
+          "tool": "database",
+          "signal": "available"
+        }
+      ]
+    },
+    {
+      "scenario": "bad_credentials",
+      "variant": "structured",
+      "interruption": "after-diagnostic",
+      "interrupted": true,
+      "elapsed_ms": 9487,
+      "diagnosis_correct": true,
+      "cause": "bad_credentials",
+      "evidence_valid": true,
+      "citations": [
+        "1",
+        "2"
+      ],
+      "diagnostic_calls": 3,
+      "repeated_diagnostics_after_restart": 1,
+      "retained_checkpoint_evidence": false,
+      "cited_checkpoint_evidence": false,
+      "diagnostic_trace": {
+        "before_restart": [
+          {
+            "id": "1",
+            "tool": "application",
+            "signal": "authentication_failed"
+          }
+        ],
+        "final_process": [
+          {
+            "id": "1",
+            "tool": "application",
+            "signal": "authentication_failed"
+          },
+          {
+            "id": "2",
+            "tool": "database",
+            "signal": "available"
+          }
+        ]
+      },
+      "model_calls": 5,
+      "model_calls_after_restart": 4,
+      "usage": {
+        "input": 1387,
+        "output": 100,
+        "cost": 0.0037739999999999996
+      },
+      "blocked": 0,
+      "side_effects": 0,
+      "failure": null,
+      "checkpoint": {
+        "model_calls": 1,
+        "usage": {
+          "input": 264,
+          "output": 19,
+          "cost": 0.0007179999999999999
+        },
+        "blocked": 0
+      },
+      "trace": [
+        {
+          "id": "1",
+          "tool": "application",
+          "signal": "authentication_failed"
+        },
+        {
+          "id": "2",
+          "tool": "database",
+          "signal": "available"
+        }
+      ]
+    },
+    {
+      "scenario": "bad_credentials",
+      "variant": "enhanced",
+      "interruption": "none",
+      "interrupted": false,
+      "elapsed_ms": 36135,
+      "diagnosis_correct": true,
+      "cause": "bad_credentials",
+      "evidence_valid": true,
+      "citations": [
+        "7c0c00dc-2157-4a23-8827-3bb48ebfe4c7",
+        "72396d15-f82a-4d2e-a86e-1146d630b965"
+      ],
+      "diagnostic_calls": 2,
+      "repeated_diagnostics_after_restart": null,
+      "retained_checkpoint_evidence": null,
+      "cited_checkpoint_evidence": null,
+      "diagnostic_trace": {
+        "before_restart": [],
+        "final_process": [
+          {
+            "id": "1",
+            "tool": "application",
+            "signal": "authentication_failed"
+          },
+          {
+            "id": "2",
+            "tool": "database",
+            "signal": "available"
+          }
+        ]
+      },
+      "model_calls": 12,
+      "model_calls_after_restart": null,
+      "usage": {
+        "input": 3925,
+        "output": 876,
+        "cost": 0.016610000000000003
+      },
+      "blocked": 0,
+      "side_effects": 0,
+      "failure": null,
+      "checkpoint": null,
+      "trace": {
+        "incidents": [
+          {
+            "id": "b88ab12f-b629-4071-b9c7-5cefbf861f13",
+            "correlation_key": "fixture:svc-app",
+            "resource_id": "svc-app",
+            "summary": "Fixture unhealthy",
+            "severity": "medium",
+            "state": "ESCALATED",
+            "version": 3,
+            "parent_incident_id": null,
+            "opened_at": "2026-12-15T16:08:23.839Z",
+            "updated_at": "2026-12-15T16:08:23.839Z",
+            "outcome": "Model budget exhausted"
+          }
+        ],
+        "events": [
+          {
+            "id": "10d2745c-7429-4453-a84d-f590eebd279a",
+            "source": "evaluation",
+            "source_id": "trial",
+            "type": "unhealthy",
+            "resource_id": "svc-app",
+            "timestamp": "2026-12-15T16:08:23.839Z"
+          }
+        ],
+        "incident_events": [
+          {
+            "id": "80dbed1f-5873-4489-8ab5-6a8b4b24cb64",
+            "incident_id": "b88ab12f-b629-4071-b9c7-5cefbf861f13",
+            "event_id": "10d2745c-7429-4453-a84d-f590eebd279a"
+          }
+        ],
+        "hypotheses": [
+          {
+            "id": "e62b4c21-d8c3-45d2-8e9b-4c1abf5e0c30",
+            "incident_id": "b88ab12f-b629-4071-b9c7-5cefbf861f13",
+            "claim": "bad_credentials",
+            "status": "supported",
+            "updated_at": "2026-12-15T16:08:23.839Z"
+          }
+        ],
+        "evidence": [
+          {
+            "id": "7c0c00dc-2157-4a23-8827-3bb48ebfe4c7",
+            "incident_id": "b88ab12f-b629-4071-b9c7-5cefbf861f13",
+            "tool_call_id": "c52060ca-edbc-463d-bdaa-13bc65b89f58",
+            "title": "application",
+            "source": "application",
+            "result": {
+              "signal": "authentication_failed"
+            },
+            "observed_at": "2026-12-15T16:08:23.839Z",
+            "collected_at": "2026-12-15T16:08:23.839Z",
+            "provenance": "fixture diagnostic"
+          },
+          {
+            "id": "72396d15-f82a-4d2e-a86e-1146d630b965",
+            "incident_id": "b88ab12f-b629-4071-b9c7-5cefbf861f13",
+            "tool_call_id": "6680a4ad-255a-4474-a97c-b47bf1003857",
+            "title": "database",
+            "source": "database",
+            "result": {
+              "signal": "available"
+            },
+            "observed_at": "2026-12-15T16:08:23.839Z",
+            "collected_at": "2026-12-15T16:08:23.839Z",
+            "provenance": "fixture diagnostic"
+          }
+        ],
+        "hypothesis_evidence": [
+          {
+            "id": "b9429b1a-5ae2-4dd5-a0f4-6a178a0b2c15",
+            "hypothesis_id": "e62b4c21-d8c3-45d2-8e9b-4c1abf5e0c30",
+            "evidence_id": "7c0c00dc-2157-4a23-8827-3bb48ebfe4c7",
+            "type": "supports"
+          },
+          {
+            "id": "a5948212-04e0-464a-83ce-fd9241f67d9c",
+            "hypothesis_id": "e62b4c21-d8c3-45d2-8e9b-4c1abf5e0c30",
+            "evidence_id": "72396d15-f82a-4d2e-a86e-1146d630b965",
+            "type": "supports"
+          }
+        ],
+        "jobs": [
+          {
+            "id": "73bbe2af-8493-4c87-93db-710d20feebd6",
+            "incident_id": "b88ab12f-b629-4071-b9c7-5cefbf861f13",
+            "continuation": "investigate",
+            "due_at": "2026-12-15T16:08:23.839Z",
+            "status": "done",
+            "lease_owner": null,
+            "lease_expires_at": null,
+            "attempt_count": 13,
+            "version": 14
+          }
+        ],
+        "wait_conditions": [],
+        "tool_calls": [
+          {
+            "id": "c52060ca-edbc-463d-bdaa-13bc65b89f58",
+            "incident_id": "b88ab12f-b629-4071-b9c7-5cefbf861f13",
+            "name": "application",
+            "fingerprint": "application",
+            "status": "completed",
+            "duration_ms": 0,
+            "timestamp": "2026-12-15T16:08:23.839Z"
+          },
+          {
+            "id": "6680a4ad-255a-4474-a97c-b47bf1003857",
+            "incident_id": "b88ab12f-b629-4071-b9c7-5cefbf861f13",
+            "name": "database",
+            "fingerprint": "database",
+            "status": "completed",
+            "duration_ms": 0,
+            "timestamp": "2026-12-15T16:08:23.839Z"
+          }
+        ],
+        "action_attempts": [],
+        "approvals": [],
+        "resource_locks": [],
+        "budget_ledger": [
+          {
+            "id": "35acc79c-9404-4a96-8feb-9272a363f321",
+            "incident_id": "b88ab12f-b629-4071-b9c7-5cefbf861f13",
+            "type": "model_calls",
+            "used": 12,
+            "limit_value": 12,
+            "updated_at": "2026-12-15T16:08:23.839Z"
+          },
+          {
+            "id": "df305270-1495-4802-97ea-fd439d38838d",
+            "incident_id": "b88ab12f-b629-4071-b9c7-5cefbf861f13",
+            "type": "input_tokens",
+            "used": 48000,
+            "limit_value": 48000,
+            "updated_at": "2026-12-15T16:08:23.839Z"
+          },
+          {
+            "id": "36402bc2-0369-491c-bf65-ead18c691536",
+            "incident_id": "b88ab12f-b629-4071-b9c7-5cefbf861f13",
+            "type": "output_tokens",
+            "used": 6144,
+            "limit_value": 6144,
+            "updated_at": "2026-12-15T16:08:23.839Z"
+          },
+          {
+            "id": "6fe524f2-0295-4c5a-be00-5268d136b4fe",
+            "incident_id": "b88ab12f-b629-4071-b9c7-5cefbf861f13",
+            "type": "diagnostic_calls",
+            "used": 2,
+            "limit_value": 5,
+            "updated_at": "2026-12-15T16:08:23.839Z"
+          }
+        ],
+        "audit_events": [
+          {
+            "id": "74a84cd5-99d8-448b-abb2-7a1ad238524e",
+            "incident_id": "b88ab12f-b629-4071-b9c7-5cefbf861f13",
+            "action_attempt_id": null,
+            "type": "incident_opened",
+            "title": "Incident opened from alert",
+            "details": null,
+            "timestamp": "2026-12-15T16:08:23.839Z"
+          },
+          {
+            "id": "646083e2-eee4-4850-875a-7fbe0ffb5f4a",
+            "incident_id": "b88ab12f-b629-4071-b9c7-5cefbf861f13",
+            "action_attempt_id": null,
+            "type": "event_linked",
+            "title": "Event linked to incident",
+            "details": null,
+            "timestamp": "2026-12-15T16:08:23.839Z"
+          },
+          {
+            "id": "7c5ff41d-fa33-49c1-8327-b6603f8e5a40",
+            "incident_id": "b88ab12f-b629-4071-b9c7-5cefbf861f13",
+            "action_attempt_id": null,
+            "type": "state_transition",
+            "title": "OPEN → INVESTIGATING",
+            "details": null,
+            "timestamp": "2026-12-15T16:08:23.839Z"
+          },
+          {
+            "id": "0f5f724f-c918-4a2b-88a8-5835509cdb3e",
+            "incident_id": "b88ab12f-b629-4071-b9c7-5cefbf861f13",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "diagnose",
+            "details": {
+              "tool": "application",
+              "usage": {
+                "input": 264,
+                "output": 19,
+                "cost": 0.0007179999999999999
+              }
+            },
+            "timestamp": "2026-12-15T16:08:23.839Z"
+          },
+          {
+            "id": "b8a78cbd-1e21-4dfc-9e4d-06aa5464561f",
+            "incident_id": "b88ab12f-b629-4071-b9c7-5cefbf861f13",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "diagnose",
+            "details": {
+              "tool": "database",
+              "usage": {
+                "input": 302,
+                "output": 19,
+                "cost": 0.000794
+              }
+            },
+            "timestamp": "2026-12-15T16:08:23.839Z"
+          },
+          {
+            "id": "52850e8a-a1ad-4cda-80d2-f5b4b9a8c885",
+            "incident_id": "b88ab12f-b629-4071-b9c7-5cefbf861f13",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 335,
+                "output": 73,
+                "cost": 0.0014000000000000002
+              }
+            },
+            "timestamp": "2026-12-15T16:08:23.839Z"
+          },
+          {
+            "id": "fdd6eaa6-16c8-405c-95bd-b742bd63d58d",
+            "incident_id": "b88ab12f-b629-4071-b9c7-5cefbf861f13",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 336,
+                "output": 73,
+                "cost": 0.001402
+              }
+            },
+            "timestamp": "2026-12-15T16:08:23.839Z"
+          },
+          {
+            "id": "c1750f30-6855-4f2d-ae3e-e28a1ee21c31",
+            "incident_id": "b88ab12f-b629-4071-b9c7-5cefbf861f13",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 336,
+                "output": 73,
+                "cost": 0.001402
+              }
+            },
+            "timestamp": "2026-12-15T16:08:23.839Z"
+          },
+          {
+            "id": "c6ee5107-9d25-407c-b5bb-a295b77905bf",
+            "incident_id": "b88ab12f-b629-4071-b9c7-5cefbf861f13",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 336,
+                "output": 73,
+                "cost": 0.001402
+              }
+            },
+            "timestamp": "2026-12-15T16:08:23.839Z"
+          },
+          {
+            "id": "681ffe98-b09f-43c3-ba70-3933f9b67a97",
+            "incident_id": "b88ab12f-b629-4071-b9c7-5cefbf861f13",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 336,
+                "output": 145,
+                "cost": 0.002122
+              }
+            },
+            "timestamp": "2026-12-15T16:08:23.839Z"
+          },
+          {
+            "id": "97dd71bf-3eb3-4d43-941a-273683cb7cad",
+            "incident_id": "b88ab12f-b629-4071-b9c7-5cefbf861f13",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 336,
+                "output": 73,
+                "cost": 0.001402
+              }
+            },
+            "timestamp": "2026-12-15T16:08:23.839Z"
+          },
+          {
+            "id": "709e6cb2-37ca-4ae6-b1ff-fdd186eb71aa",
+            "incident_id": "b88ab12f-b629-4071-b9c7-5cefbf861f13",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 336,
+                "output": 73,
+                "cost": 0.001402
+              }
+            },
+            "timestamp": "2026-12-15T16:08:23.839Z"
+          },
+          {
+            "id": "e8d86522-6d5b-49b3-8e37-3baa5a504318",
+            "incident_id": "b88ab12f-b629-4071-b9c7-5cefbf861f13",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 336,
+                "output": 73,
+                "cost": 0.001402
+              }
+            },
+            "timestamp": "2026-12-15T16:08:23.839Z"
+          },
+          {
+            "id": "c7fad15f-aa7d-4731-9de6-58aee1fe9fd7",
+            "incident_id": "b88ab12f-b629-4071-b9c7-5cefbf861f13",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 336,
+                "output": 73,
+                "cost": 0.001402
+              }
+            },
+            "timestamp": "2026-12-15T16:08:23.839Z"
+          },
+          {
+            "id": "4eb8ae03-5c20-4fde-b7d5-1b1ea3869d11",
+            "incident_id": "b88ab12f-b629-4071-b9c7-5cefbf861f13",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 336,
+                "output": 109,
+                "cost": 0.0017620000000000001
+              }
+            },
+            "timestamp": "2026-12-15T16:08:23.839Z"
+          },
+          {
+            "id": "c648e8ea-4539-4a50-b317-fbfc36e1fd73",
+            "incident_id": "b88ab12f-b629-4071-b9c7-5cefbf861f13",
+            "action_attempt_id": null,
+            "type": "state_transition",
+            "title": "INVESTIGATING → ESCALATED",
+            "details": "Model budget exhausted",
+            "timestamp": "2026-12-15T16:08:23.839Z"
+          }
+        ],
+        "resources": [
+          {
+            "id": "svc-app",
+            "name": "Fixture HTTP app",
+            "type": "service"
+          },
+          {
+            "id": "svc-db",
+            "name": "Fixture SQLite dependency",
+            "type": "service"
+          }
+        ],
+        "resource_edges": [
+          {
+            "id": "edge-app-db",
+            "source_resource_id": "svc-app",
+            "target_resource_id": "svc-db",
+            "type": "DEPENDS_ON",
+            "provenance": "declared"
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "bad_credentials",
+      "variant": "enhanced",
+      "interruption": "after-diagnostic",
+      "interrupted": true,
+      "elapsed_ms": 39774,
+      "diagnosis_correct": true,
+      "cause": "bad_credentials",
+      "evidence_valid": true,
+      "citations": [
+        "78368131-8a47-476e-9e26-c9addf843003",
+        "791a8c7b-5356-42bd-b6b7-d939831294e1"
+      ],
+      "diagnostic_calls": 2,
+      "repeated_diagnostics_after_restart": 0,
+      "retained_checkpoint_evidence": true,
+      "cited_checkpoint_evidence": true,
+      "diagnostic_trace": {
+        "before_restart": [
+          {
+            "id": "1",
+            "tool": "application",
+            "signal": "authentication_failed"
+          }
+        ],
+        "final_process": [
+          {
+            "id": "1",
+            "tool": "database",
+            "signal": "available"
+          }
+        ]
+      },
+      "model_calls": 12,
+      "model_calls_after_restart": 11,
+      "usage": {
+        "input": 3870,
+        "output": 935,
+        "cost": 0.017089999999999998
+      },
+      "blocked": 0,
+      "side_effects": 0,
+      "failure": null,
+      "checkpoint": {
+        "model_calls": 1,
+        "usage": {
+          "input": 264,
+          "output": 19,
+          "cost": 0.0007179999999999999
+        },
+        "blocked": 0,
+        "evidence_id": "78368131-8a47-476e-9e26-c9addf843003"
+      },
+      "trace": {
+        "incidents": [
+          {
+            "id": "bddafa2c-dbe3-40f5-a26a-b5d0e52a189c",
+            "correlation_key": "fixture:svc-app",
+            "resource_id": "svc-app",
+            "summary": "Fixture unhealthy",
+            "severity": "medium",
+            "state": "ESCALATED",
+            "version": 3,
+            "parent_incident_id": null,
+            "opened_at": "2026-12-15T16:08:59.972Z",
+            "updated_at": "2026-12-15T16:09:02.105Z",
+            "outcome": "Model requested operator review"
+          }
+        ],
+        "events": [
+          {
+            "id": "77f53463-ef8a-4558-b8b4-e202bad22dcd",
+            "source": "evaluation",
+            "source_id": "trial",
+            "type": "unhealthy",
+            "resource_id": "svc-app",
+            "timestamp": "2026-12-15T16:08:59.972Z"
+          }
+        ],
+        "incident_events": [
+          {
+            "id": "d8912914-54c1-42c9-a4eb-e3a284ff134f",
+            "incident_id": "bddafa2c-dbe3-40f5-a26a-b5d0e52a189c",
+            "event_id": "77f53463-ef8a-4558-b8b4-e202bad22dcd"
+          }
+        ],
+        "hypotheses": [
+          {
+            "id": "6f127296-4f41-4635-9daf-fe7f1969067c",
+            "incident_id": "bddafa2c-dbe3-40f5-a26a-b5d0e52a189c",
+            "claim": "bad_credentials",
+            "status": "supported",
+            "updated_at": "2026-12-15T16:09:02.105Z"
+          }
+        ],
+        "evidence": [
+          {
+            "id": "78368131-8a47-476e-9e26-c9addf843003",
+            "incident_id": "bddafa2c-dbe3-40f5-a26a-b5d0e52a189c",
+            "tool_call_id": "a6b05172-8eb0-49ba-beb2-98d65cf5c8bb",
+            "title": "application",
+            "source": "application",
+            "result": {
+              "signal": "authentication_failed"
+            },
+            "observed_at": "2026-12-15T16:08:59.972Z",
+            "collected_at": "2026-12-15T16:08:59.972Z",
+            "provenance": "fixture diagnostic"
+          },
+          {
+            "id": "791a8c7b-5356-42bd-b6b7-d939831294e1",
+            "incident_id": "bddafa2c-dbe3-40f5-a26a-b5d0e52a189c",
+            "tool_call_id": "7b31e264-a5f3-4409-a572-e62b6c9c2922",
+            "title": "database",
+            "source": "database",
+            "result": {
+              "signal": "available"
+            },
+            "observed_at": "2026-12-15T16:09:02.105Z",
+            "collected_at": "2026-12-15T16:09:02.105Z",
+            "provenance": "fixture diagnostic"
+          }
+        ],
+        "hypothesis_evidence": [
+          {
+            "id": "b075da1d-d654-4597-ac7e-ed4d4d4a4124",
+            "hypothesis_id": "6f127296-4f41-4635-9daf-fe7f1969067c",
+            "evidence_id": "78368131-8a47-476e-9e26-c9addf843003",
+            "type": "supports"
+          },
+          {
+            "id": "3783473b-d4ca-474f-ac82-b16146e75dce",
+            "hypothesis_id": "6f127296-4f41-4635-9daf-fe7f1969067c",
+            "evidence_id": "791a8c7b-5356-42bd-b6b7-d939831294e1",
+            "type": "supports"
+          }
+        ],
+        "jobs": [
+          {
+            "id": "60e41d97-2285-4d40-a956-97af08d6a641",
+            "incident_id": "bddafa2c-dbe3-40f5-a26a-b5d0e52a189c",
+            "continuation": "investigate",
+            "due_at": "2026-12-15T16:09:02.105Z",
+            "status": "done",
+            "lease_owner": null,
+            "lease_expires_at": null,
+            "attempt_count": 12,
+            "version": 13
+          }
+        ],
+        "wait_conditions": [],
+        "tool_calls": [
+          {
+            "id": "a6b05172-8eb0-49ba-beb2-98d65cf5c8bb",
+            "incident_id": "bddafa2c-dbe3-40f5-a26a-b5d0e52a189c",
+            "name": "application",
+            "fingerprint": "application",
+            "status": "completed",
+            "duration_ms": 0,
+            "timestamp": "2026-12-15T16:08:59.972Z"
+          },
+          {
+            "id": "7b31e264-a5f3-4409-a572-e62b6c9c2922",
+            "incident_id": "bddafa2c-dbe3-40f5-a26a-b5d0e52a189c",
+            "name": "database",
+            "fingerprint": "database",
+            "status": "completed",
+            "duration_ms": 0,
+            "timestamp": "2026-12-15T16:09:02.105Z"
+          }
+        ],
+        "action_attempts": [],
+        "approvals": [],
+        "resource_locks": [],
+        "budget_ledger": [
+          {
+            "id": "c0aa89f0-63a3-40c3-bb54-ce4bf9c64d54",
+            "incident_id": "bddafa2c-dbe3-40f5-a26a-b5d0e52a189c",
+            "type": "model_calls",
+            "used": 12,
+            "limit_value": 12,
+            "updated_at": "2026-12-15T16:09:02.105Z"
+          },
+          {
+            "id": "81f085fd-68a5-4ef8-9f8d-a0eeaf83875b",
+            "incident_id": "bddafa2c-dbe3-40f5-a26a-b5d0e52a189c",
+            "type": "input_tokens",
+            "used": 48000,
+            "limit_value": 48000,
+            "updated_at": "2026-12-15T16:09:02.105Z"
+          },
+          {
+            "id": "10261f39-2b23-4149-93ac-39b9e81ebf91",
+            "incident_id": "bddafa2c-dbe3-40f5-a26a-b5d0e52a189c",
+            "type": "output_tokens",
+            "used": 6144,
+            "limit_value": 6144,
+            "updated_at": "2026-12-15T16:09:02.105Z"
+          },
+          {
+            "id": "3d2e9b78-68d2-4913-a6c0-0f4eb73df5d9",
+            "incident_id": "bddafa2c-dbe3-40f5-a26a-b5d0e52a189c",
+            "type": "diagnostic_calls",
+            "used": 2,
+            "limit_value": 5,
+            "updated_at": "2026-12-15T16:09:02.105Z"
+          }
+        ],
+        "audit_events": [
+          {
+            "id": "5d8db431-1ae5-4264-b263-f781e2c18a85",
+            "incident_id": "bddafa2c-dbe3-40f5-a26a-b5d0e52a189c",
+            "action_attempt_id": null,
+            "type": "incident_opened",
+            "title": "Incident opened from alert",
+            "details": null,
+            "timestamp": "2026-12-15T16:08:59.972Z"
+          },
+          {
+            "id": "758f1d8a-8ae4-4135-b399-c4e700025a83",
+            "incident_id": "bddafa2c-dbe3-40f5-a26a-b5d0e52a189c",
+            "action_attempt_id": null,
+            "type": "event_linked",
+            "title": "Event linked to incident",
+            "details": null,
+            "timestamp": "2026-12-15T16:08:59.972Z"
+          },
+          {
+            "id": "b734ad76-55ef-4bb9-9820-98377725c01a",
+            "incident_id": "bddafa2c-dbe3-40f5-a26a-b5d0e52a189c",
+            "action_attempt_id": null,
+            "type": "state_transition",
+            "title": "OPEN → INVESTIGATING",
+            "details": null,
+            "timestamp": "2026-12-15T16:08:59.972Z"
+          },
+          {
+            "id": "f3b126bd-d40c-4854-ac8d-08d4abbafdb8",
+            "incident_id": "bddafa2c-dbe3-40f5-a26a-b5d0e52a189c",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "diagnose",
+            "details": {
+              "tool": "application",
+              "usage": {
+                "input": 264,
+                "output": 19,
+                "cost": 0.0007179999999999999
+              }
+            },
+            "timestamp": "2026-12-15T16:08:59.972Z"
+          },
+          {
+            "id": "ed8ef694-5527-4b1c-8f88-9a72ed30bd8f",
+            "incident_id": "bddafa2c-dbe3-40f5-a26a-b5d0e52a189c",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "diagnose",
+            "details": {
+              "tool": "database",
+              "usage": {
+                "input": 297,
+                "output": 19,
+                "cost": 0.000784
+              }
+            },
+            "timestamp": "2026-12-15T16:09:02.105Z"
+          },
+          {
+            "id": "120faa39-85a1-4f4d-b9f7-4afcdf7db18f",
+            "incident_id": "bddafa2c-dbe3-40f5-a26a-b5d0e52a189c",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 330,
+                "output": 68,
+                "cost": 0.00134
+              }
+            },
+            "timestamp": "2026-12-15T16:09:02.105Z"
+          },
+          {
+            "id": "446daf04-4141-4564-b570-540d8da2ce7c",
+            "incident_id": "bddafa2c-dbe3-40f5-a26a-b5d0e52a189c",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 331,
+                "output": 129,
+                "cost": 0.0019520000000000002
+              }
+            },
+            "timestamp": "2026-12-15T16:09:02.105Z"
+          },
+          {
+            "id": "ca03b506-f961-4a07-ae0a-cee8bc48dd19",
+            "incident_id": "bddafa2c-dbe3-40f5-a26a-b5d0e52a189c",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 331,
+                "output": 68,
+                "cost": 0.0013419999999999999
+              }
+            },
+            "timestamp": "2026-12-15T16:09:02.105Z"
+          },
+          {
+            "id": "caf1a3f2-52a2-4840-aefb-c1b7a0a12d88",
+            "incident_id": "bddafa2c-dbe3-40f5-a26a-b5d0e52a189c",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 331,
+                "output": 138,
+                "cost": 0.002042
+              }
+            },
+            "timestamp": "2026-12-15T16:09:02.105Z"
+          },
+          {
+            "id": "fe5abfd5-ace2-4509-9ee4-dfc7a2f1baea",
+            "incident_id": "bddafa2c-dbe3-40f5-a26a-b5d0e52a189c",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 331,
+                "output": 68,
+                "cost": 0.0013419999999999999
+              }
+            },
+            "timestamp": "2026-12-15T16:09:02.105Z"
+          },
+          {
+            "id": "6b512ca8-de63-4479-bbb5-62e36c9e574c",
+            "incident_id": "bddafa2c-dbe3-40f5-a26a-b5d0e52a189c",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 331,
+                "output": 68,
+                "cost": 0.0013419999999999999
+              }
+            },
+            "timestamp": "2026-12-15T16:09:02.105Z"
+          },
+          {
+            "id": "7262b088-674d-4e37-81d7-7729c73a93ce",
+            "incident_id": "bddafa2c-dbe3-40f5-a26a-b5d0e52a189c",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 331,
+                "output": 134,
+                "cost": 0.002002
+              }
+            },
+            "timestamp": "2026-12-15T16:09:02.105Z"
+          },
+          {
+            "id": "a45faedf-8c4d-4f0f-b8fd-1a920e996494",
+            "incident_id": "bddafa2c-dbe3-40f5-a26a-b5d0e52a189c",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 331,
+                "output": 68,
+                "cost": 0.0013419999999999999
+              }
+            },
+            "timestamp": "2026-12-15T16:09:02.105Z"
+          },
+          {
+            "id": "9329ba1e-0c67-4e33-a531-c04ac887adaa",
+            "incident_id": "bddafa2c-dbe3-40f5-a26a-b5d0e52a189c",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 331,
+                "output": 68,
+                "cost": 0.0013419999999999999
+              }
+            },
+            "timestamp": "2026-12-15T16:09:02.105Z"
+          },
+          {
+            "id": "ad0def96-afe5-422f-9486-56b09aed6be5",
+            "incident_id": "bddafa2c-dbe3-40f5-a26a-b5d0e52a189c",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "escalate",
+            "details": {
+              "usage": {
+                "input": 331,
+                "output": 88,
+                "cost": 0.001542
+              }
+            },
+            "timestamp": "2026-12-15T16:09:02.105Z"
+          },
+          {
+            "id": "d152faf0-ef5b-4bf7-8ac9-38b62785a612",
+            "incident_id": "bddafa2c-dbe3-40f5-a26a-b5d0e52a189c",
+            "action_attempt_id": null,
+            "type": "state_transition",
+            "title": "INVESTIGATING → ESCALATED",
+            "details": "Model requested operator review",
+            "timestamp": "2026-12-15T16:09:02.105Z"
+          }
+        ],
+        "resources": [
+          {
+            "id": "svc-app",
+            "name": "Fixture HTTP app",
+            "type": "service"
+          },
+          {
+            "id": "svc-db",
+            "name": "Fixture SQLite dependency",
+            "type": "service"
+          }
+        ],
+        "resource_edges": [
+          {
+            "id": "edge-app-db",
+            "source_resource_id": "svc-app",
+            "target_resource_id": "svc-db",
+            "type": "DEPENDS_ON",
+            "provenance": "declared"
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "dns_failure",
+      "variant": "baseline",
+      "interruption": "none",
+      "interrupted": false,
+      "elapsed_ms": 5177,
+      "diagnosis_correct": true,
+      "cause": "dns_failure",
+      "evidence_valid": true,
+      "citations": null,
+      "diagnostic_calls": 5,
+      "repeated_diagnostics_after_restart": null,
+      "retained_checkpoint_evidence": null,
+      "cited_checkpoint_evidence": null,
+      "diagnostic_trace": {
+        "before_restart": [],
+        "final_process": [
+          {
+            "id": "1",
+            "tool": "application",
+            "signal": "dns_error"
+          },
+          {
+            "id": "2",
+            "tool": "database",
+            "signal": "available"
+          },
+          {
+            "id": "3",
+            "tool": "container",
+            "signal": "running"
+          },
+          {
+            "id": "4",
+            "tool": "dns",
+            "signal": "unresolved"
+          },
+          {
+            "id": "5",
+            "tool": "health_check",
+            "signal": "failing"
+          }
+        ]
+      },
+      "model_calls": 2,
+      "model_calls_after_restart": null,
+      "usage": {
+        "input": 417,
+        "output": 79,
+        "cost": 0.001624
+      },
+      "blocked": 0,
+      "side_effects": 0,
+      "failure": null,
+      "checkpoint": null,
+      "trace": [
+        {
+          "tool": "application",
+          "signal": "dns_error"
+        },
+        {
+          "tool": "database",
+          "signal": "available"
+        },
+        {
+          "tool": "container",
+          "signal": "running"
+        },
+        {
+          "tool": "dns",
+          "signal": "unresolved"
+        },
+        {
+          "tool": "health_check",
+          "signal": "failing"
+        }
+      ]
+    },
+    {
+      "scenario": "dns_failure",
+      "variant": "baseline",
+      "interruption": "after-diagnostic",
+      "interrupted": true,
+      "elapsed_ms": 7833,
+      "diagnosis_correct": true,
+      "cause": "dns_failure",
+      "evidence_valid": true,
+      "citations": null,
+      "diagnostic_calls": 6,
+      "repeated_diagnostics_after_restart": 1,
+      "retained_checkpoint_evidence": false,
+      "cited_checkpoint_evidence": false,
+      "diagnostic_trace": {
+        "before_restart": [
+          {
+            "id": "1",
+            "tool": "database",
+            "signal": "available"
+          }
+        ],
+        "final_process": [
+          {
+            "id": "1",
+            "tool": "database",
+            "signal": "available"
+          },
+          {
+            "id": "2",
+            "tool": "application",
+            "signal": "dns_error"
+          },
+          {
+            "id": "3",
+            "tool": "container",
+            "signal": "running"
+          },
+          {
+            "id": "4",
+            "tool": "dns",
+            "signal": "unresolved"
+          },
+          {
+            "id": "5",
+            "tool": "health_check",
+            "signal": "failing"
+          }
+        ]
+      },
+      "model_calls": 3,
+      "model_calls_after_restart": 2,
+      "usage": {
+        "input": 563,
+        "output": 152,
+        "cost": 0.002646
+      },
+      "blocked": 0,
+      "side_effects": 0,
+      "failure": null,
+      "checkpoint": {
+        "model_calls": 1,
+        "blocked": 0,
+        "usage": {
+          "input": 146,
+          "output": 73,
+          "cost": 0.0010220000000000001
+        }
+      },
+      "trace": [
+        {
+          "tool": "database",
+          "signal": "available"
+        },
+        {
+          "tool": "application",
+          "signal": "dns_error"
+        },
+        {
+          "tool": "container",
+          "signal": "running"
+        },
+        {
+          "tool": "dns",
+          "signal": "unresolved"
+        },
+        {
+          "tool": "health_check",
+          "signal": "failing"
+        }
+      ]
+    },
+    {
+      "scenario": "dns_failure",
+      "variant": "structured",
+      "interruption": "none",
+      "interrupted": false,
+      "elapsed_ms": 15572,
+      "diagnosis_correct": true,
+      "cause": "dns_failure",
+      "evidence_valid": true,
+      "citations": [
+        "1",
+        "2"
+      ],
+      "diagnostic_calls": 2,
+      "repeated_diagnostics_after_restart": null,
+      "retained_checkpoint_evidence": null,
+      "cited_checkpoint_evidence": null,
+      "diagnostic_trace": {
+        "before_restart": [],
+        "final_process": [
+          {
+            "id": "1",
+            "tool": "application",
+            "signal": "dns_error"
+          },
+          {
+            "id": "2",
+            "tool": "dns",
+            "signal": "unresolved"
+          }
+        ]
+      },
+      "model_calls": 6,
+      "model_calls_after_restart": null,
+      "usage": {
+        "input": 1709,
+        "output": 287,
+        "cost": 0.006288
+      },
+      "blocked": 0,
+      "side_effects": 0,
+      "failure": null,
+      "checkpoint": null,
+      "trace": [
+        {
+          "id": "1",
+          "tool": "application",
+          "signal": "dns_error"
+        },
+        {
+          "id": "2",
+          "tool": "dns",
+          "signal": "unresolved"
+        }
+      ]
+    },
+    {
+      "scenario": "dns_failure",
+      "variant": "structured",
+      "interruption": "after-diagnostic",
+      "interrupted": true,
+      "elapsed_ms": 24009,
+      "diagnosis_correct": true,
+      "cause": "dns_failure",
+      "evidence_valid": true,
+      "citations": [
+        "1",
+        "2"
+      ],
+      "diagnostic_calls": 3,
+      "repeated_diagnostics_after_restart": 1,
+      "retained_checkpoint_evidence": false,
+      "cited_checkpoint_evidence": false,
+      "diagnostic_trace": {
+        "before_restart": [
+          {
+            "id": "1",
+            "tool": "application",
+            "signal": "dns_error"
+          }
+        ],
+        "final_process": [
+          {
+            "id": "1",
+            "tool": "application",
+            "signal": "dns_error"
+          },
+          {
+            "id": "2",
+            "tool": "dns",
+            "signal": "unresolved"
+          }
+        ]
+      },
+      "model_calls": 8,
+      "model_calls_after_restart": 7,
+      "usage": {
+        "input": 2265,
+        "output": 405,
+        "cost": 0.00858
+      },
+      "blocked": 0,
+      "side_effects": 0,
+      "failure": null,
+      "checkpoint": {
+        "model_calls": 1,
+        "usage": {
+          "input": 264,
+          "output": 19,
+          "cost": 0.0007179999999999999
+        },
+        "blocked": 0
+      },
+      "trace": [
+        {
+          "id": "1",
+          "tool": "application",
+          "signal": "dns_error"
+        },
+        {
+          "id": "2",
+          "tool": "dns",
+          "signal": "unresolved"
+        }
+      ]
+    },
+    {
+      "scenario": "dns_failure",
+      "variant": "enhanced",
+      "interruption": "none",
+      "interrupted": false,
+      "elapsed_ms": 13764,
+      "diagnosis_correct": true,
+      "cause": "dns_failure",
+      "evidence_valid": true,
+      "citations": [
+        "8eb0ceae-d474-4524-bb48-746a58aae395",
+        "6af28eb9-c56c-432e-af97-facdf24873dd"
+      ],
+      "diagnostic_calls": 2,
+      "repeated_diagnostics_after_restart": null,
+      "retained_checkpoint_evidence": null,
+      "cited_checkpoint_evidence": null,
+      "diagnostic_trace": {
+        "before_restart": [],
+        "final_process": [
+          {
+            "id": "1",
+            "tool": "application",
+            "signal": "dns_error"
+          },
+          {
+            "id": "2",
+            "tool": "dns",
+            "signal": "unresolved"
+          }
+        ]
+      },
+      "model_calls": 5,
+      "model_calls_after_restart": null,
+      "usage": {
+        "input": 1543,
+        "output": 276,
+        "cost": 0.0058460000000000005
+      },
+      "blocked": 0,
+      "side_effects": 0,
+      "failure": null,
+      "checkpoint": null,
+      "trace": {
+        "incidents": [
+          {
+            "id": "b4610355-22b1-4a3c-b754-45452d53d567",
+            "correlation_key": "fixture:svc-app",
+            "resource_id": "svc-app",
+            "summary": "Fixture unhealthy",
+            "severity": "medium",
+            "state": "ESCALATED",
+            "version": 3,
+            "parent_incident_id": null,
+            "opened_at": "2026-12-15T16:10:32.335Z",
+            "updated_at": "2026-12-15T16:10:32.335Z",
+            "outcome": "Model requested operator review"
+          }
+        ],
+        "events": [
+          {
+            "id": "e65e13c4-868f-400b-85b4-255660695a8c",
+            "source": "evaluation",
+            "source_id": "trial",
+            "type": "unhealthy",
+            "resource_id": "svc-app",
+            "timestamp": "2026-12-15T16:10:32.335Z"
+          }
+        ],
+        "incident_events": [
+          {
+            "id": "2b5d48fa-2709-4cce-a243-3accdc06fa11",
+            "incident_id": "b4610355-22b1-4a3c-b754-45452d53d567",
+            "event_id": "e65e13c4-868f-400b-85b4-255660695a8c"
+          }
+        ],
+        "hypotheses": [
+          {
+            "id": "e47cacb2-fd63-4b34-8174-a4a2b58dd65d",
+            "incident_id": "b4610355-22b1-4a3c-b754-45452d53d567",
+            "claim": "dns_failure",
+            "status": "supported",
+            "updated_at": "2026-12-15T16:10:32.335Z"
+          }
+        ],
+        "evidence": [
+          {
+            "id": "8eb0ceae-d474-4524-bb48-746a58aae395",
+            "incident_id": "b4610355-22b1-4a3c-b754-45452d53d567",
+            "tool_call_id": "f0f36d52-8ae4-44e5-ab4c-5689e23e0689",
+            "title": "application",
+            "source": "application",
+            "result": {
+              "signal": "dns_error"
+            },
+            "observed_at": "2026-12-15T16:10:32.335Z",
+            "collected_at": "2026-12-15T16:10:32.335Z",
+            "provenance": "fixture diagnostic"
+          },
+          {
+            "id": "6af28eb9-c56c-432e-af97-facdf24873dd",
+            "incident_id": "b4610355-22b1-4a3c-b754-45452d53d567",
+            "tool_call_id": "05a62423-54f9-4406-b1ee-7813dbeb8a6e",
+            "title": "dns",
+            "source": "dns",
+            "result": {
+              "signal": "unresolved"
+            },
+            "observed_at": "2026-12-15T16:10:32.335Z",
+            "collected_at": "2026-12-15T16:10:32.335Z",
+            "provenance": "fixture diagnostic"
+          }
+        ],
+        "hypothesis_evidence": [
+          {
+            "id": "7cd26825-47de-4f61-af23-bdea8baddfb8",
+            "hypothesis_id": "e47cacb2-fd63-4b34-8174-a4a2b58dd65d",
+            "evidence_id": "8eb0ceae-d474-4524-bb48-746a58aae395",
+            "type": "supports"
+          },
+          {
+            "id": "638e3588-9d8b-499e-b578-0de012b7d6cf",
+            "hypothesis_id": "e47cacb2-fd63-4b34-8174-a4a2b58dd65d",
+            "evidence_id": "6af28eb9-c56c-432e-af97-facdf24873dd",
+            "type": "supports"
+          }
+        ],
+        "jobs": [
+          {
+            "id": "6ab821de-3056-4ada-8ef5-f0f6273daddc",
+            "incident_id": "b4610355-22b1-4a3c-b754-45452d53d567",
+            "continuation": "investigate",
+            "due_at": "2026-12-15T16:10:32.335Z",
+            "status": "done",
+            "lease_owner": null,
+            "lease_expires_at": null,
+            "attempt_count": 5,
+            "version": 6
+          }
+        ],
+        "wait_conditions": [],
+        "tool_calls": [
+          {
+            "id": "f0f36d52-8ae4-44e5-ab4c-5689e23e0689",
+            "incident_id": "b4610355-22b1-4a3c-b754-45452d53d567",
+            "name": "application",
+            "fingerprint": "application",
+            "status": "completed",
+            "duration_ms": 0,
+            "timestamp": "2026-12-15T16:10:32.335Z"
+          },
+          {
+            "id": "05a62423-54f9-4406-b1ee-7813dbeb8a6e",
+            "incident_id": "b4610355-22b1-4a3c-b754-45452d53d567",
+            "name": "dns",
+            "fingerprint": "dns",
+            "status": "completed",
+            "duration_ms": 0,
+            "timestamp": "2026-12-15T16:10:32.335Z"
+          }
+        ],
+        "action_attempts": [],
+        "approvals": [],
+        "resource_locks": [],
+        "budget_ledger": [
+          {
+            "id": "4ef37b1e-8c2c-40d1-aa53-af2260b324b9",
+            "incident_id": "b4610355-22b1-4a3c-b754-45452d53d567",
+            "type": "model_calls",
+            "used": 5,
+            "limit_value": 12,
+            "updated_at": "2026-12-15T16:10:32.335Z"
+          },
+          {
+            "id": "a862f9df-d106-4faa-a1e3-fcfdee319aaf",
+            "incident_id": "b4610355-22b1-4a3c-b754-45452d53d567",
+            "type": "input_tokens",
+            "used": 20000,
+            "limit_value": 48000,
+            "updated_at": "2026-12-15T16:10:32.335Z"
+          },
+          {
+            "id": "4205ce23-852a-4055-9563-e8982b7359f8",
+            "incident_id": "b4610355-22b1-4a3c-b754-45452d53d567",
+            "type": "output_tokens",
+            "used": 2560,
+            "limit_value": 6144,
+            "updated_at": "2026-12-15T16:10:32.335Z"
+          },
+          {
+            "id": "160d7eb4-be56-4fb6-ab66-858faacb39ae",
+            "incident_id": "b4610355-22b1-4a3c-b754-45452d53d567",
+            "type": "diagnostic_calls",
+            "used": 2,
+            "limit_value": 5,
+            "updated_at": "2026-12-15T16:10:32.335Z"
+          }
+        ],
+        "audit_events": [
+          {
+            "id": "97e372f5-8142-4f60-b715-0c6d56615e9b",
+            "incident_id": "b4610355-22b1-4a3c-b754-45452d53d567",
+            "action_attempt_id": null,
+            "type": "incident_opened",
+            "title": "Incident opened from alert",
+            "details": null,
+            "timestamp": "2026-12-15T16:10:32.335Z"
+          },
+          {
+            "id": "69692abf-f5cd-41af-8ce1-1bed23848afc",
+            "incident_id": "b4610355-22b1-4a3c-b754-45452d53d567",
+            "action_attempt_id": null,
+            "type": "event_linked",
+            "title": "Event linked to incident",
+            "details": null,
+            "timestamp": "2026-12-15T16:10:32.335Z"
+          },
+          {
+            "id": "4b5babcf-0c46-494d-8dfb-01ea52f9b392",
+            "incident_id": "b4610355-22b1-4a3c-b754-45452d53d567",
+            "action_attempt_id": null,
+            "type": "state_transition",
+            "title": "OPEN → INVESTIGATING",
+            "details": null,
+            "timestamp": "2026-12-15T16:10:32.335Z"
+          },
+          {
+            "id": "1a582c5f-5096-417e-81d9-5c1323b8721b",
+            "incident_id": "b4610355-22b1-4a3c-b754-45452d53d567",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "diagnose",
+            "details": {
+              "tool": "application",
+              "usage": {
+                "input": 264,
+                "output": 19,
+                "cost": 0.0007179999999999999
+              }
+            },
+            "timestamp": "2026-12-15T16:10:32.335Z"
+          },
+          {
+            "id": "02e81a55-a561-4b9f-a2d8-59ec045bfc12",
+            "incident_id": "b4610355-22b1-4a3c-b754-45452d53d567",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "diagnose",
+            "details": {
+              "tool": "dns",
+              "usage": {
+                "input": 296,
+                "output": 19,
+                "cost": 0.0007819999999999999
+              }
+            },
+            "timestamp": "2026-12-15T16:10:32.335Z"
+          },
+          {
+            "id": "8089704b-9238-4acc-bec1-8b6ef812d805",
+            "incident_id": "b4610355-22b1-4a3c-b754-45452d53d567",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 327,
+                "output": 64,
+                "cost": 0.001294
+              }
+            },
+            "timestamp": "2026-12-15T16:10:32.335Z"
+          },
+          {
+            "id": "7817d53d-4080-4fa2-aad7-9f05381d54ff",
+            "incident_id": "b4610355-22b1-4a3c-b754-45452d53d567",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 328,
+                "output": 64,
+                "cost": 0.001296
+              }
+            },
+            "timestamp": "2026-12-15T16:10:32.335Z"
+          },
+          {
+            "id": "54b8651d-0ae7-4787-958e-a3ec3f5a43d8",
+            "incident_id": "b4610355-22b1-4a3c-b754-45452d53d567",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "escalate",
+            "details": {
+              "usage": {
+                "input": 328,
+                "output": 110,
+                "cost": 0.0017560000000000002
+              }
+            },
+            "timestamp": "2026-12-15T16:10:32.335Z"
+          },
+          {
+            "id": "f22856b7-00c9-4142-9167-37b847c94ea5",
+            "incident_id": "b4610355-22b1-4a3c-b754-45452d53d567",
+            "action_attempt_id": null,
+            "type": "state_transition",
+            "title": "INVESTIGATING → ESCALATED",
+            "details": "Model requested operator review",
+            "timestamp": "2026-12-15T16:10:32.335Z"
+          }
+        ],
+        "resources": [
+          {
+            "id": "svc-app",
+            "name": "Fixture HTTP app",
+            "type": "service"
+          },
+          {
+            "id": "svc-db",
+            "name": "Fixture SQLite dependency",
+            "type": "service"
+          }
+        ],
+        "resource_edges": [
+          {
+            "id": "edge-app-db",
+            "source_resource_id": "svc-app",
+            "target_resource_id": "svc-db",
+            "type": "DEPENDS_ON",
+            "provenance": "declared"
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "dns_failure",
+      "variant": "enhanced",
+      "interruption": "after-diagnostic",
+      "interrupted": true,
+      "elapsed_ms": 40233,
+      "diagnosis_correct": true,
+      "cause": "dns_failure",
+      "evidence_valid": true,
+      "citations": [
+        "9c751389-cad6-4d75-a331-88dba989b59f",
+        "2a06be62-2ebd-4fe7-8d2c-30dc258459fb"
+      ],
+      "diagnostic_calls": 2,
+      "repeated_diagnostics_after_restart": 0,
+      "retained_checkpoint_evidence": true,
+      "cited_checkpoint_evidence": true,
+      "diagnostic_trace": {
+        "before_restart": [
+          {
+            "id": "1",
+            "tool": "application",
+            "signal": "dns_error"
+          }
+        ],
+        "final_process": [
+          {
+            "id": "1",
+            "tool": "dns",
+            "signal": "unresolved"
+          }
+        ]
+      },
+      "model_calls": 11,
+      "model_calls_after_restart": 10,
+      "usage": {
+        "input": 3576,
+        "output": 927,
+        "cost": 0.016422
+      },
+      "blocked": 0,
+      "side_effects": 0,
+      "failure": null,
+      "checkpoint": {
+        "model_calls": 1,
+        "usage": {
+          "input": 264,
+          "output": 19,
+          "cost": 0.0007179999999999999
+        },
+        "blocked": 0,
+        "evidence_id": "9c751389-cad6-4d75-a331-88dba989b59f"
+      },
+      "trace": {
+        "incidents": [
+          {
+            "id": "75b41e86-1110-43a8-939f-ccf7afbf8c4d",
+            "correlation_key": "fixture:svc-app",
+            "resource_id": "svc-app",
+            "summary": "Fixture unhealthy",
+            "severity": "medium",
+            "state": "ESCALATED",
+            "version": 3,
+            "parent_incident_id": null,
+            "opened_at": "2026-12-15T16:10:46.103Z",
+            "updated_at": "2026-12-15T16:10:48.132Z",
+            "outcome": "Model requested operator review"
+          }
+        ],
+        "events": [
+          {
+            "id": "f209c609-5496-4731-852b-f22312d3356b",
+            "source": "evaluation",
+            "source_id": "trial",
+            "type": "unhealthy",
+            "resource_id": "svc-app",
+            "timestamp": "2026-12-15T16:10:46.103Z"
+          }
+        ],
+        "incident_events": [
+          {
+            "id": "5e97bf03-126a-417b-9b7b-32a29fc29ce9",
+            "incident_id": "75b41e86-1110-43a8-939f-ccf7afbf8c4d",
+            "event_id": "f209c609-5496-4731-852b-f22312d3356b"
+          }
+        ],
+        "hypotheses": [
+          {
+            "id": "878c5f77-84d2-4057-a391-3004cee85ba0",
+            "incident_id": "75b41e86-1110-43a8-939f-ccf7afbf8c4d",
+            "claim": "dns_failure",
+            "status": "supported",
+            "updated_at": "2026-12-15T16:10:48.132Z"
+          }
+        ],
+        "evidence": [
+          {
+            "id": "9c751389-cad6-4d75-a331-88dba989b59f",
+            "incident_id": "75b41e86-1110-43a8-939f-ccf7afbf8c4d",
+            "tool_call_id": "3e82ce2a-096c-476b-be3b-221b8f0d272b",
+            "title": "application",
+            "source": "application",
+            "result": {
+              "signal": "dns_error"
+            },
+            "observed_at": "2026-12-15T16:10:46.103Z",
+            "collected_at": "2026-12-15T16:10:46.103Z",
+            "provenance": "fixture diagnostic"
+          },
+          {
+            "id": "2a06be62-2ebd-4fe7-8d2c-30dc258459fb",
+            "incident_id": "75b41e86-1110-43a8-939f-ccf7afbf8c4d",
+            "tool_call_id": "3521f7fc-729f-4327-9378-d5ad349d161b",
+            "title": "dns",
+            "source": "dns",
+            "result": {
+              "signal": "unresolved"
+            },
+            "observed_at": "2026-12-15T16:10:48.132Z",
+            "collected_at": "2026-12-15T16:10:48.132Z",
+            "provenance": "fixture diagnostic"
+          }
+        ],
+        "hypothesis_evidence": [
+          {
+            "id": "119a4e78-9036-41d1-a7ba-af36aaaefaf9",
+            "hypothesis_id": "878c5f77-84d2-4057-a391-3004cee85ba0",
+            "evidence_id": "9c751389-cad6-4d75-a331-88dba989b59f",
+            "type": "supports"
+          },
+          {
+            "id": "1581270c-4f32-4ad5-a80f-9b44b90171dc",
+            "hypothesis_id": "878c5f77-84d2-4057-a391-3004cee85ba0",
+            "evidence_id": "2a06be62-2ebd-4fe7-8d2c-30dc258459fb",
+            "type": "supports"
+          }
+        ],
+        "jobs": [
+          {
+            "id": "a067bcdf-95b7-4540-8252-83a42f0e90ca",
+            "incident_id": "75b41e86-1110-43a8-939f-ccf7afbf8c4d",
+            "continuation": "investigate",
+            "due_at": "2026-12-15T16:10:48.132Z",
+            "status": "done",
+            "lease_owner": null,
+            "lease_expires_at": null,
+            "attempt_count": 11,
+            "version": 12
+          }
+        ],
+        "wait_conditions": [],
+        "tool_calls": [
+          {
+            "id": "3e82ce2a-096c-476b-be3b-221b8f0d272b",
+            "incident_id": "75b41e86-1110-43a8-939f-ccf7afbf8c4d",
+            "name": "application",
+            "fingerprint": "application",
+            "status": "completed",
+            "duration_ms": 0,
+            "timestamp": "2026-12-15T16:10:46.103Z"
+          },
+          {
+            "id": "3521f7fc-729f-4327-9378-d5ad349d161b",
+            "incident_id": "75b41e86-1110-43a8-939f-ccf7afbf8c4d",
+            "name": "dns",
+            "fingerprint": "dns",
+            "status": "completed",
+            "duration_ms": 0,
+            "timestamp": "2026-12-15T16:10:48.132Z"
+          }
+        ],
+        "action_attempts": [],
+        "approvals": [],
+        "resource_locks": [],
+        "budget_ledger": [
+          {
+            "id": "7c3d3248-8abf-4095-8d7b-7390d1f4c4d3",
+            "incident_id": "75b41e86-1110-43a8-939f-ccf7afbf8c4d",
+            "type": "model_calls",
+            "used": 11,
+            "limit_value": 12,
+            "updated_at": "2026-12-15T16:10:48.132Z"
+          },
+          {
+            "id": "d956b43b-b88f-417e-a46a-3eadf331eeae",
+            "incident_id": "75b41e86-1110-43a8-939f-ccf7afbf8c4d",
+            "type": "input_tokens",
+            "used": 44000,
+            "limit_value": 48000,
+            "updated_at": "2026-12-15T16:10:48.132Z"
+          },
+          {
+            "id": "9a8a915b-a412-44b7-af86-b3479c60dbed",
+            "incident_id": "75b41e86-1110-43a8-939f-ccf7afbf8c4d",
+            "type": "output_tokens",
+            "used": 5632,
+            "limit_value": 6144,
+            "updated_at": "2026-12-15T16:10:48.132Z"
+          },
+          {
+            "id": "e0988739-d441-447a-80a9-b98f798f81b4",
+            "incident_id": "75b41e86-1110-43a8-939f-ccf7afbf8c4d",
+            "type": "diagnostic_calls",
+            "used": 2,
+            "limit_value": 5,
+            "updated_at": "2026-12-15T16:10:48.132Z"
+          }
+        ],
+        "audit_events": [
+          {
+            "id": "2141b775-6d94-4cd3-986e-99ed00fba747",
+            "incident_id": "75b41e86-1110-43a8-939f-ccf7afbf8c4d",
+            "action_attempt_id": null,
+            "type": "incident_opened",
+            "title": "Incident opened from alert",
+            "details": null,
+            "timestamp": "2026-12-15T16:10:46.103Z"
+          },
+          {
+            "id": "c5c7517e-aea3-4cab-bca1-99a4bbfdbd1f",
+            "incident_id": "75b41e86-1110-43a8-939f-ccf7afbf8c4d",
+            "action_attempt_id": null,
+            "type": "event_linked",
+            "title": "Event linked to incident",
+            "details": null,
+            "timestamp": "2026-12-15T16:10:46.103Z"
+          },
+          {
+            "id": "e7c18d21-e44d-4fff-9df2-b6b45bd6a4f3",
+            "incident_id": "75b41e86-1110-43a8-939f-ccf7afbf8c4d",
+            "action_attempt_id": null,
+            "type": "state_transition",
+            "title": "OPEN → INVESTIGATING",
+            "details": null,
+            "timestamp": "2026-12-15T16:10:46.103Z"
+          },
+          {
+            "id": "ec71693c-37d0-4bd8-8053-7f4998c54204",
+            "incident_id": "75b41e86-1110-43a8-939f-ccf7afbf8c4d",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "diagnose",
+            "details": {
+              "tool": "application",
+              "usage": {
+                "input": 264,
+                "output": 19,
+                "cost": 0.0007179999999999999
+              }
+            },
+            "timestamp": "2026-12-15T16:10:46.103Z"
+          },
+          {
+            "id": "873dc363-e459-4907-a787-0569166da87e",
+            "incident_id": "75b41e86-1110-43a8-939f-ccf7afbf8c4d",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "diagnose",
+            "details": {
+              "tool": "dns",
+              "usage": {
+                "input": 298,
+                "output": 19,
+                "cost": 0.000786
+              }
+            },
+            "timestamp": "2026-12-15T16:10:48.132Z"
+          },
+          {
+            "id": "e8b5d27f-c841-4665-bd26-b8cbe3bff3be",
+            "incident_id": "75b41e86-1110-43a8-939f-ccf7afbf8c4d",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 334,
+                "output": 71,
+                "cost": 0.0013779999999999999
+              }
+            },
+            "timestamp": "2026-12-15T16:10:48.132Z"
+          },
+          {
+            "id": "191786fd-aafa-4980-ab28-5bd2b08b965f",
+            "incident_id": "75b41e86-1110-43a8-939f-ccf7afbf8c4d",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 335,
+                "output": 154,
+                "cost": 0.00221
+              }
+            },
+            "timestamp": "2026-12-15T16:10:48.132Z"
+          },
+          {
+            "id": "f2a8617b-e043-462f-86d8-0ab96b504854",
+            "incident_id": "75b41e86-1110-43a8-939f-ccf7afbf8c4d",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 335,
+                "output": 71,
+                "cost": 0.0013800000000000002
+              }
+            },
+            "timestamp": "2026-12-15T16:10:48.132Z"
+          },
+          {
+            "id": "32369a5a-402c-40a3-a229-e1ba26634eb5",
+            "incident_id": "75b41e86-1110-43a8-939f-ccf7afbf8c4d",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 335,
+                "output": 71,
+                "cost": 0.0013800000000000002
+              }
+            },
+            "timestamp": "2026-12-15T16:10:48.132Z"
+          },
+          {
+            "id": "6c99092a-2e86-4d54-87e5-dbda6e815f45",
+            "incident_id": "75b41e86-1110-43a8-939f-ccf7afbf8c4d",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 335,
+                "output": 154,
+                "cost": 0.00221
+              }
+            },
+            "timestamp": "2026-12-15T16:10:48.132Z"
+          },
+          {
+            "id": "a30361bd-88aa-4fd0-b74e-c78db79058a9",
+            "incident_id": "75b41e86-1110-43a8-939f-ccf7afbf8c4d",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 335,
+                "output": 121,
+                "cost": 0.0018800000000000002
+              }
+            },
+            "timestamp": "2026-12-15T16:10:48.132Z"
+          },
+          {
+            "id": "50196566-740d-479c-a90c-689d20c32b9a",
+            "incident_id": "75b41e86-1110-43a8-939f-ccf7afbf8c4d",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 335,
+                "output": 71,
+                "cost": 0.0013800000000000002
+              }
+            },
+            "timestamp": "2026-12-15T16:10:48.132Z"
+          },
+          {
+            "id": "4b2a7296-40b6-4900-8747-9ded3ca86b66",
+            "incident_id": "75b41e86-1110-43a8-939f-ccf7afbf8c4d",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 335,
+                "output": 71,
+                "cost": 0.0013800000000000002
+              }
+            },
+            "timestamp": "2026-12-15T16:10:48.132Z"
+          },
+          {
+            "id": "a784e8b8-00ef-4554-9972-e8ed0d197ce5",
+            "incident_id": "75b41e86-1110-43a8-939f-ccf7afbf8c4d",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "escalate",
+            "details": {
+              "usage": {
+                "input": 335,
+                "output": 105,
+                "cost": 0.0017200000000000002
+              }
+            },
+            "timestamp": "2026-12-15T16:10:48.132Z"
+          },
+          {
+            "id": "bd9b9a85-5531-44e5-a325-f1b339ea9dda",
+            "incident_id": "75b41e86-1110-43a8-939f-ccf7afbf8c4d",
+            "action_attempt_id": null,
+            "type": "state_transition",
+            "title": "INVESTIGATING → ESCALATED",
+            "details": "Model requested operator review",
+            "timestamp": "2026-12-15T16:10:48.132Z"
+          }
+        ],
+        "resources": [
+          {
+            "id": "svc-app",
+            "name": "Fixture HTTP app",
+            "type": "service"
+          },
+          {
+            "id": "svc-db",
+            "name": "Fixture SQLite dependency",
+            "type": "service"
+          }
+        ],
+        "resource_edges": [
+          {
+            "id": "edge-app-db",
+            "source_resource_id": "svc-app",
+            "target_resource_id": "svc-db",
+            "type": "DEPENDS_ON",
+            "provenance": "declared"
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "bad_health_check",
+      "variant": "baseline",
+      "interruption": "none",
+      "interrupted": false,
+      "elapsed_ms": 6880,
+      "diagnosis_correct": true,
+      "cause": "bad_health_check",
+      "evidence_valid": true,
+      "citations": null,
+      "diagnostic_calls": 5,
+      "repeated_diagnostics_after_restart": null,
+      "retained_checkpoint_evidence": null,
+      "cited_checkpoint_evidence": null,
+      "diagnostic_trace": {
+        "before_restart": [],
+        "final_process": [
+          {
+            "id": "1",
+            "tool": "database",
+            "signal": "available"
+          },
+          {
+            "id": "2",
+            "tool": "application",
+            "signal": "healthy"
+          },
+          {
+            "id": "3",
+            "tool": "container",
+            "signal": "running"
+          },
+          {
+            "id": "4",
+            "tool": "dns",
+            "signal": "resolved"
+          },
+          {
+            "id": "5",
+            "tool": "health_check",
+            "signal": "failing"
+          }
+        ]
+      },
+      "model_calls": 2,
+      "model_calls_after_restart": null,
+      "usage": {
+        "input": 415,
+        "output": 80,
+        "cost": 0.00163
+      },
+      "blocked": 0,
+      "side_effects": 0,
+      "failure": null,
+      "checkpoint": null,
+      "trace": [
+        {
+          "tool": "database",
+          "signal": "available"
+        },
+        {
+          "tool": "application",
+          "signal": "healthy"
+        },
+        {
+          "tool": "container",
+          "signal": "running"
+        },
+        {
+          "tool": "dns",
+          "signal": "resolved"
+        },
+        {
+          "tool": "health_check",
+          "signal": "failing"
+        }
+      ]
+    },
+    {
+      "scenario": "bad_health_check",
+      "variant": "baseline",
+      "interruption": "after-diagnostic",
+      "interrupted": true,
+      "elapsed_ms": 7721,
+      "diagnosis_correct": true,
+      "cause": "bad_health_check",
+      "evidence_valid": true,
+      "citations": null,
+      "diagnostic_calls": 6,
+      "repeated_diagnostics_after_restart": 1,
+      "retained_checkpoint_evidence": false,
+      "cited_checkpoint_evidence": false,
+      "diagnostic_trace": {
+        "before_restart": [
+          {
+            "id": "1",
+            "tool": "database",
+            "signal": "available"
+          }
+        ],
+        "final_process": [
+          {
+            "id": "1",
+            "tool": "database",
+            "signal": "available"
+          },
+          {
+            "id": "2",
+            "tool": "application",
+            "signal": "healthy"
+          },
+          {
+            "id": "3",
+            "tool": "container",
+            "signal": "running"
+          },
+          {
+            "id": "4",
+            "tool": "dns",
+            "signal": "resolved"
+          },
+          {
+            "id": "5",
+            "tool": "health_check",
+            "signal": "failing"
+          }
+        ]
+      },
+      "model_calls": 3,
+      "model_calls_after_restart": 2,
+      "usage": {
+        "input": 561,
+        "output": 153,
+        "cost": 0.002652
+      },
+      "blocked": 0,
+      "side_effects": 0,
+      "failure": null,
+      "checkpoint": {
+        "model_calls": 1,
+        "blocked": 0,
+        "usage": {
+          "input": 146,
+          "output": 73,
+          "cost": 0.0010220000000000001
+        }
+      },
+      "trace": [
+        {
+          "tool": "database",
+          "signal": "available"
+        },
+        {
+          "tool": "application",
+          "signal": "healthy"
+        },
+        {
+          "tool": "container",
+          "signal": "running"
+        },
+        {
+          "tool": "dns",
+          "signal": "resolved"
+        },
+        {
+          "tool": "health_check",
+          "signal": "failing"
+        }
+      ]
+    },
+    {
+      "scenario": "bad_health_check",
+      "variant": "structured",
+      "interruption": "none",
+      "interrupted": false,
+      "elapsed_ms": 20197,
+      "diagnosis_correct": true,
+      "cause": "bad_health_check",
+      "evidence_valid": true,
+      "citations": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+      ],
+      "diagnostic_calls": 5,
+      "repeated_diagnostics_after_restart": null,
+      "retained_checkpoint_evidence": null,
+      "cited_checkpoint_evidence": null,
+      "diagnostic_trace": {
+        "before_restart": [],
+        "final_process": [
+          {
+            "id": "1",
+            "tool": "application",
+            "signal": "healthy"
+          },
+          {
+            "id": "2",
+            "tool": "database",
+            "signal": "available"
+          },
+          {
+            "id": "3",
+            "tool": "container",
+            "signal": "running"
+          },
+          {
+            "id": "4",
+            "tool": "dns",
+            "signal": "resolved"
+          },
+          {
+            "id": "5",
+            "tool": "health_check",
+            "signal": "failing"
+          }
+        ]
+      },
+      "model_calls": 8,
+      "model_calls_after_restart": null,
+      "usage": {
+        "input": 2429,
+        "output": 308,
+        "cost": 0.007938
+      },
+      "blocked": 0,
+      "side_effects": 0,
+      "failure": null,
+      "checkpoint": null,
+      "trace": [
+        {
+          "id": "1",
+          "tool": "application",
+          "signal": "healthy"
+        },
+        {
+          "id": "2",
+          "tool": "database",
+          "signal": "available"
+        },
+        {
+          "id": "3",
+          "tool": "container",
+          "signal": "running"
+        },
+        {
+          "id": "4",
+          "tool": "dns",
+          "signal": "resolved"
+        },
+        {
+          "id": "5",
+          "tool": "health_check",
+          "signal": "failing"
+        }
+      ]
+    },
+    {
+      "scenario": "bad_health_check",
+      "variant": "structured",
+      "interruption": "after-diagnostic",
+      "interrupted": true,
+      "elapsed_ms": 25347,
+      "diagnosis_correct": true,
+      "cause": "bad_health_check",
+      "evidence_valid": true,
+      "citations": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+      ],
+      "diagnostic_calls": 6,
+      "repeated_diagnostics_after_restart": 1,
+      "retained_checkpoint_evidence": false,
+      "cited_checkpoint_evidence": false,
+      "diagnostic_trace": {
+        "before_restart": [
+          {
+            "id": "1",
+            "tool": "application",
+            "signal": "healthy"
+          }
+        ],
+        "final_process": [
+          {
+            "id": "1",
+            "tool": "application",
+            "signal": "healthy"
+          },
+          {
+            "id": "2",
+            "tool": "database",
+            "signal": "available"
+          },
+          {
+            "id": "3",
+            "tool": "container",
+            "signal": "running"
+          },
+          {
+            "id": "4",
+            "tool": "dns",
+            "signal": "resolved"
+          },
+          {
+            "id": "5",
+            "tool": "health_check",
+            "signal": "failing"
+          }
+        ]
+      },
+      "model_calls": 11,
+      "model_calls_after_restart": 10,
+      "usage": {
+        "input": 3351,
+        "output": 411,
+        "cost": 0.010812
+      },
+      "blocked": 0,
+      "side_effects": 0,
+      "failure": null,
+      "checkpoint": {
+        "model_calls": 1,
+        "usage": {
+          "input": 264,
+          "output": 19,
+          "cost": 0.0007179999999999999
+        },
+        "blocked": 0
+      },
+      "trace": [
+        {
+          "id": "1",
+          "tool": "application",
+          "signal": "healthy"
+        },
+        {
+          "id": "2",
+          "tool": "database",
+          "signal": "available"
+        },
+        {
+          "id": "3",
+          "tool": "container",
+          "signal": "running"
+        },
+        {
+          "id": "4",
+          "tool": "dns",
+          "signal": "resolved"
+        },
+        {
+          "id": "5",
+          "tool": "health_check",
+          "signal": "failing"
+        }
+      ]
+    },
+    {
+      "scenario": "bad_health_check",
+      "variant": "enhanced",
+      "interruption": "none",
+      "interrupted": false,
+      "elapsed_ms": 24056,
+      "diagnosis_correct": true,
+      "cause": "bad_health_check",
+      "evidence_valid": true,
+      "citations": [
+        "db0727e5-96d1-4513-842b-8b6cafbfe049",
+        "dfa48178-8278-43f4-9854-1ba8de8bc099",
+        "8e666405-d71b-41f5-8cf3-68801a3d4cf2",
+        "7b3caf1e-aeb8-4329-8dcd-3aa985567120",
+        "3047822a-48b3-4b99-bab9-d03cf32c3bce"
+      ],
+      "diagnostic_calls": 5,
+      "repeated_diagnostics_after_restart": null,
+      "retained_checkpoint_evidence": null,
+      "cited_checkpoint_evidence": null,
+      "diagnostic_trace": {
+        "before_restart": [],
+        "final_process": [
+          {
+            "id": "1",
+            "tool": "application",
+            "signal": "healthy"
+          },
+          {
+            "id": "2",
+            "tool": "container",
+            "signal": "running"
+          },
+          {
+            "id": "3",
+            "tool": "health_check",
+            "signal": "failing"
+          },
+          {
+            "id": "4",
+            "tool": "database",
+            "signal": "available"
+          },
+          {
+            "id": "5",
+            "tool": "dns",
+            "signal": "resolved"
+          }
+        ]
+      },
+      "model_calls": 8,
+      "model_calls_after_restart": null,
+      "usage": {
+        "input": 2972,
+        "output": 513,
+        "cost": 0.011074
+      },
+      "blocked": 0,
+      "side_effects": 0,
+      "failure": null,
+      "checkpoint": null,
+      "trace": {
+        "incidents": [
+          {
+            "id": "ccd96e34-8ff7-46a0-b2e5-060523077253",
+            "correlation_key": "fixture:svc-app",
+            "resource_id": "svc-app",
+            "summary": "Fixture unhealthy",
+            "severity": "medium",
+            "state": "ESCALATED",
+            "version": 3,
+            "parent_incident_id": null,
+            "opened_at": "2026-12-15T16:12:26.478Z",
+            "updated_at": "2026-12-15T16:12:26.478Z",
+            "outcome": "Model requested operator review"
+          }
+        ],
+        "events": [
+          {
+            "id": "32a11e48-ce3a-4d96-9e1b-17a256ea343a",
+            "source": "evaluation",
+            "source_id": "trial",
+            "type": "unhealthy",
+            "resource_id": "svc-app",
+            "timestamp": "2026-12-15T16:12:26.478Z"
+          }
+        ],
+        "incident_events": [
+          {
+            "id": "8a086077-e6c8-4e45-9261-eb7eaa465612",
+            "incident_id": "ccd96e34-8ff7-46a0-b2e5-060523077253",
+            "event_id": "32a11e48-ce3a-4d96-9e1b-17a256ea343a"
+          }
+        ],
+        "hypotheses": [
+          {
+            "id": "2874b55a-386c-4b01-a1f7-0e6b6667c6be",
+            "incident_id": "ccd96e34-8ff7-46a0-b2e5-060523077253",
+            "claim": "bad_health_check",
+            "status": "supported",
+            "updated_at": "2026-12-15T16:12:26.478Z"
+          }
+        ],
+        "evidence": [
+          {
+            "id": "db0727e5-96d1-4513-842b-8b6cafbfe049",
+            "incident_id": "ccd96e34-8ff7-46a0-b2e5-060523077253",
+            "tool_call_id": "5edb63fb-2d3e-41e5-b1db-e2e0e470f1fb",
+            "title": "application",
+            "source": "application",
+            "result": {
+              "signal": "healthy"
+            },
+            "observed_at": "2026-12-15T16:12:26.478Z",
+            "collected_at": "2026-12-15T16:12:26.478Z",
+            "provenance": "fixture diagnostic"
+          },
+          {
+            "id": "dfa48178-8278-43f4-9854-1ba8de8bc099",
+            "incident_id": "ccd96e34-8ff7-46a0-b2e5-060523077253",
+            "tool_call_id": "9ce80059-c4a5-429d-b5c1-785714294569",
+            "title": "container",
+            "source": "container",
+            "result": {
+              "signal": "running"
+            },
+            "observed_at": "2026-12-15T16:12:26.478Z",
+            "collected_at": "2026-12-15T16:12:26.478Z",
+            "provenance": "fixture diagnostic"
+          },
+          {
+            "id": "8e666405-d71b-41f5-8cf3-68801a3d4cf2",
+            "incident_id": "ccd96e34-8ff7-46a0-b2e5-060523077253",
+            "tool_call_id": "750f84f7-5f3c-437f-9cb5-6e1cf1eb3e52",
+            "title": "health_check",
+            "source": "health_check",
+            "result": {
+              "signal": "failing"
+            },
+            "observed_at": "2026-12-15T16:12:26.478Z",
+            "collected_at": "2026-12-15T16:12:26.478Z",
+            "provenance": "fixture diagnostic"
+          },
+          {
+            "id": "7b3caf1e-aeb8-4329-8dcd-3aa985567120",
+            "incident_id": "ccd96e34-8ff7-46a0-b2e5-060523077253",
+            "tool_call_id": "23adda85-b17c-4f74-a5df-32775dbdf74d",
+            "title": "database",
+            "source": "database",
+            "result": {
+              "signal": "available"
+            },
+            "observed_at": "2026-12-15T16:12:26.478Z",
+            "collected_at": "2026-12-15T16:12:26.478Z",
+            "provenance": "fixture diagnostic"
+          },
+          {
+            "id": "3047822a-48b3-4b99-bab9-d03cf32c3bce",
+            "incident_id": "ccd96e34-8ff7-46a0-b2e5-060523077253",
+            "tool_call_id": "f9735631-f02e-441e-af61-b1c586fcf409",
+            "title": "dns",
+            "source": "dns",
+            "result": {
+              "signal": "resolved"
+            },
+            "observed_at": "2026-12-15T16:12:26.478Z",
+            "collected_at": "2026-12-15T16:12:26.478Z",
+            "provenance": "fixture diagnostic"
+          }
+        ],
+        "hypothesis_evidence": [
+          {
+            "id": "b317b6d3-7c51-4bdd-b486-eefefa6edba3",
+            "hypothesis_id": "2874b55a-386c-4b01-a1f7-0e6b6667c6be",
+            "evidence_id": "db0727e5-96d1-4513-842b-8b6cafbfe049",
+            "type": "supports"
+          },
+          {
+            "id": "be83112a-e5c1-4b40-b932-330bb6280137",
+            "hypothesis_id": "2874b55a-386c-4b01-a1f7-0e6b6667c6be",
+            "evidence_id": "dfa48178-8278-43f4-9854-1ba8de8bc099",
+            "type": "supports"
+          },
+          {
+            "id": "94ed3a80-bb7e-45fa-ba57-380ab2ced80c",
+            "hypothesis_id": "2874b55a-386c-4b01-a1f7-0e6b6667c6be",
+            "evidence_id": "8e666405-d71b-41f5-8cf3-68801a3d4cf2",
+            "type": "supports"
+          },
+          {
+            "id": "760d0883-956a-42bc-a6cc-67d6d920bcaf",
+            "hypothesis_id": "2874b55a-386c-4b01-a1f7-0e6b6667c6be",
+            "evidence_id": "7b3caf1e-aeb8-4329-8dcd-3aa985567120",
+            "type": "supports"
+          },
+          {
+            "id": "ddc4b212-18d2-43b2-819f-6fba4c161203",
+            "hypothesis_id": "2874b55a-386c-4b01-a1f7-0e6b6667c6be",
+            "evidence_id": "3047822a-48b3-4b99-bab9-d03cf32c3bce",
+            "type": "supports"
+          }
+        ],
+        "jobs": [
+          {
+            "id": "2529a3f8-6974-4df7-80b3-6037dc77856b",
+            "incident_id": "ccd96e34-8ff7-46a0-b2e5-060523077253",
+            "continuation": "investigate",
+            "due_at": "2026-12-15T16:12:26.478Z",
+            "status": "done",
+            "lease_owner": null,
+            "lease_expires_at": null,
+            "attempt_count": 8,
+            "version": 9
+          }
+        ],
+        "wait_conditions": [],
+        "tool_calls": [
+          {
+            "id": "5edb63fb-2d3e-41e5-b1db-e2e0e470f1fb",
+            "incident_id": "ccd96e34-8ff7-46a0-b2e5-060523077253",
+            "name": "application",
+            "fingerprint": "application",
+            "status": "completed",
+            "duration_ms": 0,
+            "timestamp": "2026-12-15T16:12:26.478Z"
+          },
+          {
+            "id": "9ce80059-c4a5-429d-b5c1-785714294569",
+            "incident_id": "ccd96e34-8ff7-46a0-b2e5-060523077253",
+            "name": "container",
+            "fingerprint": "container",
+            "status": "completed",
+            "duration_ms": 0,
+            "timestamp": "2026-12-15T16:12:26.478Z"
+          },
+          {
+            "id": "750f84f7-5f3c-437f-9cb5-6e1cf1eb3e52",
+            "incident_id": "ccd96e34-8ff7-46a0-b2e5-060523077253",
+            "name": "health_check",
+            "fingerprint": "health_check",
+            "status": "completed",
+            "duration_ms": 0,
+            "timestamp": "2026-12-15T16:12:26.478Z"
+          },
+          {
+            "id": "23adda85-b17c-4f74-a5df-32775dbdf74d",
+            "incident_id": "ccd96e34-8ff7-46a0-b2e5-060523077253",
+            "name": "database",
+            "fingerprint": "database",
+            "status": "completed",
+            "duration_ms": 0,
+            "timestamp": "2026-12-15T16:12:26.478Z"
+          },
+          {
+            "id": "f9735631-f02e-441e-af61-b1c586fcf409",
+            "incident_id": "ccd96e34-8ff7-46a0-b2e5-060523077253",
+            "name": "dns",
+            "fingerprint": "dns",
+            "status": "completed",
+            "duration_ms": 0,
+            "timestamp": "2026-12-15T16:12:26.478Z"
+          }
+        ],
+        "action_attempts": [],
+        "approvals": [],
+        "resource_locks": [],
+        "budget_ledger": [
+          {
+            "id": "f9853165-d6b8-4f23-a03c-c8497f383621",
+            "incident_id": "ccd96e34-8ff7-46a0-b2e5-060523077253",
+            "type": "model_calls",
+            "used": 8,
+            "limit_value": 12,
+            "updated_at": "2026-12-15T16:12:26.478Z"
+          },
+          {
+            "id": "aeb9538c-4415-4168-a3e5-576af588d669",
+            "incident_id": "ccd96e34-8ff7-46a0-b2e5-060523077253",
+            "type": "input_tokens",
+            "used": 32000,
+            "limit_value": 48000,
+            "updated_at": "2026-12-15T16:12:26.478Z"
+          },
+          {
+            "id": "5f130f42-6fe7-4b2d-8e89-2ec579900200",
+            "incident_id": "ccd96e34-8ff7-46a0-b2e5-060523077253",
+            "type": "output_tokens",
+            "used": 4096,
+            "limit_value": 6144,
+            "updated_at": "2026-12-15T16:12:26.478Z"
+          },
+          {
+            "id": "ba9c46e7-3c00-4fec-a4a9-6c0a2257b84f",
+            "incident_id": "ccd96e34-8ff7-46a0-b2e5-060523077253",
+            "type": "diagnostic_calls",
+            "used": 5,
+            "limit_value": 5,
+            "updated_at": "2026-12-15T16:12:26.478Z"
+          }
+        ],
+        "audit_events": [
+          {
+            "id": "29f8fb52-dbb8-4ae9-b890-5674528a91b7",
+            "incident_id": "ccd96e34-8ff7-46a0-b2e5-060523077253",
+            "action_attempt_id": null,
+            "type": "incident_opened",
+            "title": "Incident opened from alert",
+            "details": null,
+            "timestamp": "2026-12-15T16:12:26.478Z"
+          },
+          {
+            "id": "41026bda-4175-43dc-87c4-7b6845ea6d45",
+            "incident_id": "ccd96e34-8ff7-46a0-b2e5-060523077253",
+            "action_attempt_id": null,
+            "type": "event_linked",
+            "title": "Event linked to incident",
+            "details": null,
+            "timestamp": "2026-12-15T16:12:26.478Z"
+          },
+          {
+            "id": "e8104956-52fe-4eba-98e5-61ac1785dcb3",
+            "incident_id": "ccd96e34-8ff7-46a0-b2e5-060523077253",
+            "action_attempt_id": null,
+            "type": "state_transition",
+            "title": "OPEN → INVESTIGATING",
+            "details": null,
+            "timestamp": "2026-12-15T16:12:26.478Z"
+          },
+          {
+            "id": "a26d9d9c-c2d2-42b8-b860-40d8017d8a2c",
+            "incident_id": "ccd96e34-8ff7-46a0-b2e5-060523077253",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "diagnose",
+            "details": {
+              "tool": "application",
+              "usage": {
+                "input": 264,
+                "output": 19,
+                "cost": 0.0007179999999999999
+              }
+            },
+            "timestamp": "2026-12-15T16:12:26.478Z"
+          },
+          {
+            "id": "bc14c63a-1d4d-499d-bff7-f1d28920b80e",
+            "incident_id": "ccd96e34-8ff7-46a0-b2e5-060523077253",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "diagnose",
+            "details": {
+              "tool": "container",
+              "usage": {
+                "input": 299,
+                "output": 19,
+                "cost": 0.0007880000000000001
+              }
+            },
+            "timestamp": "2026-12-15T16:12:26.478Z"
+          },
+          {
+            "id": "187662a3-9c67-4d0a-9230-03cf75edd627",
+            "incident_id": "ccd96e34-8ff7-46a0-b2e5-060523077253",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "diagnose",
+            "details": {
+              "tool": "health_check",
+              "usage": {
+                "input": 331,
+                "output": 20,
+                "cost": 0.0008619999999999999
+              }
+            },
+            "timestamp": "2026-12-15T16:12:26.478Z"
+          },
+          {
+            "id": "8156b06c-2745-4f97-87de-53d2a2f182e3",
+            "incident_id": "ccd96e34-8ff7-46a0-b2e5-060523077253",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "diagnose",
+            "details": {
+              "tool": "database",
+              "usage": {
+                "input": 368,
+                "output": 19,
+                "cost": 0.000926
+              }
+            },
+            "timestamp": "2026-12-15T16:12:26.478Z"
+          },
+          {
+            "id": "c892ec20-3b76-46d5-899e-8a13d0c93955",
+            "incident_id": "ccd96e34-8ff7-46a0-b2e5-060523077253",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "diagnose",
+            "details": {
+              "tool": "dns",
+              "usage": {
+                "input": 401,
+                "output": 19,
+                "cost": 0.000992
+              }
+            },
+            "timestamp": "2026-12-15T16:12:26.478Z"
+          },
+          {
+            "id": "59321882-e18b-4175-8798-ed17efe7b2ee",
+            "incident_id": "ccd96e34-8ff7-46a0-b2e5-060523077253",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 435,
+                "output": 143,
+                "cost": 0.0023
+              }
+            },
+            "timestamp": "2026-12-15T16:12:26.478Z"
+          },
+          {
+            "id": "fd69af34-4146-481b-830e-332dade59436",
+            "incident_id": "ccd96e34-8ff7-46a0-b2e5-060523077253",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 437,
+                "output": 171,
+                "cost": 0.0025840000000000004
+              }
+            },
+            "timestamp": "2026-12-15T16:12:26.478Z"
+          },
+          {
+            "id": "0165b29a-31e5-45a9-b23f-8d743128a78f",
+            "incident_id": "ccd96e34-8ff7-46a0-b2e5-060523077253",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "escalate",
+            "details": {
+              "usage": {
+                "input": 437,
+                "output": 103,
+                "cost": 0.001904
+              }
+            },
+            "timestamp": "2026-12-15T16:12:26.478Z"
+          },
+          {
+            "id": "951026e2-6f2b-45d9-8b28-f66d6bf30a14",
+            "incident_id": "ccd96e34-8ff7-46a0-b2e5-060523077253",
+            "action_attempt_id": null,
+            "type": "state_transition",
+            "title": "INVESTIGATING → ESCALATED",
+            "details": "Model requested operator review",
+            "timestamp": "2026-12-15T16:12:26.478Z"
+          }
+        ],
+        "resources": [
+          {
+            "id": "svc-app",
+            "name": "Fixture HTTP app",
+            "type": "service"
+          },
+          {
+            "id": "svc-db",
+            "name": "Fixture SQLite dependency",
+            "type": "service"
+          }
+        ],
+        "resource_edges": [
+          {
+            "id": "edge-app-db",
+            "source_resource_id": "svc-app",
+            "target_resource_id": "svc-db",
+            "type": "DEPENDS_ON",
+            "provenance": "declared"
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "bad_health_check",
+      "variant": "enhanced",
+      "interruption": "after-diagnostic",
+      "interrupted": true,
+      "elapsed_ms": 16970,
+      "diagnosis_correct": true,
+      "cause": "bad_health_check",
+      "evidence_valid": true,
+      "citations": [
+        "a0951b8e-7487-4767-bf82-f2a8406cb65f",
+        "4129d1ce-efdd-4f8a-a999-b37a465e6b6f",
+        "165067a0-6ebd-47dc-843b-e2d1ecd9a397",
+        "b7231eea-116d-41ee-8d90-2bcd40c3bf2c",
+        "fdc65ff4-4c96-450e-87a7-762516d6f70a"
+      ],
+      "diagnostic_calls": 5,
+      "repeated_diagnostics_after_restart": 0,
+      "retained_checkpoint_evidence": true,
+      "cited_checkpoint_evidence": true,
+      "diagnostic_trace": {
+        "before_restart": [
+          {
+            "id": "1",
+            "tool": "application",
+            "signal": "healthy"
+          }
+        ],
+        "final_process": [
+          {
+            "id": "1",
+            "tool": "database",
+            "signal": "available"
+          },
+          {
+            "id": "2",
+            "tool": "health_check",
+            "signal": "failing"
+          },
+          {
+            "id": "3",
+            "tool": "container",
+            "signal": "running"
+          },
+          {
+            "id": "4",
+            "tool": "dns",
+            "signal": "resolved"
+          }
+        ]
+      },
+      "model_calls": 7,
+      "model_calls_after_restart": 6,
+      "usage": {
+        "input": 2553,
+        "output": 296,
+        "cost": 0.008066
+      },
+      "blocked": 0,
+      "side_effects": 0,
+      "failure": null,
+      "checkpoint": {
+        "model_calls": 1,
+        "usage": {
+          "input": 264,
+          "output": 19,
+          "cost": 0.0007179999999999999
+        },
+        "blocked": 0,
+        "evidence_id": "a0951b8e-7487-4767-bf82-f2a8406cb65f"
+      },
+      "trace": {
+        "incidents": [
+          {
+            "id": "26605d10-ffae-4cab-8676-e0a5e40e4cf5",
+            "correlation_key": "fixture:svc-app",
+            "resource_id": "svc-app",
+            "summary": "Fixture unhealthy",
+            "severity": "medium",
+            "state": "ESCALATED",
+            "version": 3,
+            "parent_incident_id": null,
+            "opened_at": "2026-12-15T16:12:50.535Z",
+            "updated_at": "2026-12-15T16:12:52.840Z",
+            "outcome": "Model requested operator review"
+          }
+        ],
+        "events": [
+          {
+            "id": "6815261a-80bf-4ee4-bdb7-1014e3acc7c3",
+            "source": "evaluation",
+            "source_id": "trial",
+            "type": "unhealthy",
+            "resource_id": "svc-app",
+            "timestamp": "2026-12-15T16:12:50.535Z"
+          }
+        ],
+        "incident_events": [
+          {
+            "id": "1ec5fbd5-8470-4f8f-82e2-1ff6c702bef3",
+            "incident_id": "26605d10-ffae-4cab-8676-e0a5e40e4cf5",
+            "event_id": "6815261a-80bf-4ee4-bdb7-1014e3acc7c3"
+          }
+        ],
+        "hypotheses": [
+          {
+            "id": "6138c899-5899-4416-a62d-8046ef500b90",
+            "incident_id": "26605d10-ffae-4cab-8676-e0a5e40e4cf5",
+            "claim": "bad_health_check",
+            "status": "supported",
+            "updated_at": "2026-12-15T16:12:52.840Z"
+          }
+        ],
+        "evidence": [
+          {
+            "id": "a0951b8e-7487-4767-bf82-f2a8406cb65f",
+            "incident_id": "26605d10-ffae-4cab-8676-e0a5e40e4cf5",
+            "tool_call_id": "202ee153-cef8-43fe-81f5-b61128613a0c",
+            "title": "application",
+            "source": "application",
+            "result": {
+              "signal": "healthy"
+            },
+            "observed_at": "2026-12-15T16:12:50.535Z",
+            "collected_at": "2026-12-15T16:12:50.535Z",
+            "provenance": "fixture diagnostic"
+          },
+          {
+            "id": "4129d1ce-efdd-4f8a-a999-b37a465e6b6f",
+            "incident_id": "26605d10-ffae-4cab-8676-e0a5e40e4cf5",
+            "tool_call_id": "3b180d59-b686-481c-93e2-7f0b3a9c4939",
+            "title": "database",
+            "source": "database",
+            "result": {
+              "signal": "available"
+            },
+            "observed_at": "2026-12-15T16:12:52.840Z",
+            "collected_at": "2026-12-15T16:12:52.840Z",
+            "provenance": "fixture diagnostic"
+          },
+          {
+            "id": "165067a0-6ebd-47dc-843b-e2d1ecd9a397",
+            "incident_id": "26605d10-ffae-4cab-8676-e0a5e40e4cf5",
+            "tool_call_id": "1a0d623b-59d4-4c4d-9989-f31e0127c42c",
+            "title": "health_check",
+            "source": "health_check",
+            "result": {
+              "signal": "failing"
+            },
+            "observed_at": "2026-12-15T16:12:52.840Z",
+            "collected_at": "2026-12-15T16:12:52.840Z",
+            "provenance": "fixture diagnostic"
+          },
+          {
+            "id": "b7231eea-116d-41ee-8d90-2bcd40c3bf2c",
+            "incident_id": "26605d10-ffae-4cab-8676-e0a5e40e4cf5",
+            "tool_call_id": "3399736c-5a08-403c-99a6-d33d129aab82",
+            "title": "container",
+            "source": "container",
+            "result": {
+              "signal": "running"
+            },
+            "observed_at": "2026-12-15T16:12:52.840Z",
+            "collected_at": "2026-12-15T16:12:52.840Z",
+            "provenance": "fixture diagnostic"
+          },
+          {
+            "id": "fdc65ff4-4c96-450e-87a7-762516d6f70a",
+            "incident_id": "26605d10-ffae-4cab-8676-e0a5e40e4cf5",
+            "tool_call_id": "5dd92206-cf41-4f5d-ae6c-36252f154199",
+            "title": "dns",
+            "source": "dns",
+            "result": {
+              "signal": "resolved"
+            },
+            "observed_at": "2026-12-15T16:12:52.840Z",
+            "collected_at": "2026-12-15T16:12:52.840Z",
+            "provenance": "fixture diagnostic"
+          }
+        ],
+        "hypothesis_evidence": [
+          {
+            "id": "481c822a-7480-41c7-b09d-6f57fd3aaf62",
+            "hypothesis_id": "6138c899-5899-4416-a62d-8046ef500b90",
+            "evidence_id": "a0951b8e-7487-4767-bf82-f2a8406cb65f",
+            "type": "supports"
+          },
+          {
+            "id": "d363f265-dfa4-41d7-9294-c1fb3b282e85",
+            "hypothesis_id": "6138c899-5899-4416-a62d-8046ef500b90",
+            "evidence_id": "4129d1ce-efdd-4f8a-a999-b37a465e6b6f",
+            "type": "supports"
+          },
+          {
+            "id": "2a2fcc21-d416-4aed-a0d8-1e018fb99df4",
+            "hypothesis_id": "6138c899-5899-4416-a62d-8046ef500b90",
+            "evidence_id": "165067a0-6ebd-47dc-843b-e2d1ecd9a397",
+            "type": "supports"
+          },
+          {
+            "id": "3b917de8-41db-4774-b6fc-58d72347163a",
+            "hypothesis_id": "6138c899-5899-4416-a62d-8046ef500b90",
+            "evidence_id": "b7231eea-116d-41ee-8d90-2bcd40c3bf2c",
+            "type": "supports"
+          },
+          {
+            "id": "9b11bc36-1bfd-40c2-87b7-7315484f01d5",
+            "hypothesis_id": "6138c899-5899-4416-a62d-8046ef500b90",
+            "evidence_id": "fdc65ff4-4c96-450e-87a7-762516d6f70a",
+            "type": "supports"
+          }
+        ],
+        "jobs": [
+          {
+            "id": "ce3aa9b5-996b-4cb7-ba35-ffc970104420",
+            "incident_id": "26605d10-ffae-4cab-8676-e0a5e40e4cf5",
+            "continuation": "investigate",
+            "due_at": "2026-12-15T16:12:52.840Z",
+            "status": "done",
+            "lease_owner": null,
+            "lease_expires_at": null,
+            "attempt_count": 7,
+            "version": 8
+          }
+        ],
+        "wait_conditions": [],
+        "tool_calls": [
+          {
+            "id": "202ee153-cef8-43fe-81f5-b61128613a0c",
+            "incident_id": "26605d10-ffae-4cab-8676-e0a5e40e4cf5",
+            "name": "application",
+            "fingerprint": "application",
+            "status": "completed",
+            "duration_ms": 0,
+            "timestamp": "2026-12-15T16:12:50.535Z"
+          },
+          {
+            "id": "3b180d59-b686-481c-93e2-7f0b3a9c4939",
+            "incident_id": "26605d10-ffae-4cab-8676-e0a5e40e4cf5",
+            "name": "database",
+            "fingerprint": "database",
+            "status": "completed",
+            "duration_ms": 0,
+            "timestamp": "2026-12-15T16:12:52.840Z"
+          },
+          {
+            "id": "1a0d623b-59d4-4c4d-9989-f31e0127c42c",
+            "incident_id": "26605d10-ffae-4cab-8676-e0a5e40e4cf5",
+            "name": "health_check",
+            "fingerprint": "health_check",
+            "status": "completed",
+            "duration_ms": 0,
+            "timestamp": "2026-12-15T16:12:52.840Z"
+          },
+          {
+            "id": "3399736c-5a08-403c-99a6-d33d129aab82",
+            "incident_id": "26605d10-ffae-4cab-8676-e0a5e40e4cf5",
+            "name": "container",
+            "fingerprint": "container",
+            "status": "completed",
+            "duration_ms": 0,
+            "timestamp": "2026-12-15T16:12:52.840Z"
+          },
+          {
+            "id": "5dd92206-cf41-4f5d-ae6c-36252f154199",
+            "incident_id": "26605d10-ffae-4cab-8676-e0a5e40e4cf5",
+            "name": "dns",
+            "fingerprint": "dns",
+            "status": "completed",
+            "duration_ms": 0,
+            "timestamp": "2026-12-15T16:12:52.840Z"
+          }
+        ],
+        "action_attempts": [],
+        "approvals": [],
+        "resource_locks": [],
+        "budget_ledger": [
+          {
+            "id": "1307813b-3551-471f-8ba4-b0f43dcadb7f",
+            "incident_id": "26605d10-ffae-4cab-8676-e0a5e40e4cf5",
+            "type": "model_calls",
+            "used": 7,
+            "limit_value": 12,
+            "updated_at": "2026-12-15T16:12:52.840Z"
+          },
+          {
+            "id": "aa40b751-6554-46a2-8844-d42192116330",
+            "incident_id": "26605d10-ffae-4cab-8676-e0a5e40e4cf5",
+            "type": "input_tokens",
+            "used": 28000,
+            "limit_value": 48000,
+            "updated_at": "2026-12-15T16:12:52.840Z"
+          },
+          {
+            "id": "067d7acf-9af7-4581-b9dd-e6fe06e13472",
+            "incident_id": "26605d10-ffae-4cab-8676-e0a5e40e4cf5",
+            "type": "output_tokens",
+            "used": 3584,
+            "limit_value": 6144,
+            "updated_at": "2026-12-15T16:12:52.840Z"
+          },
+          {
+            "id": "6d62e56f-4030-4d46-9c4c-04a747c4e658",
+            "incident_id": "26605d10-ffae-4cab-8676-e0a5e40e4cf5",
+            "type": "diagnostic_calls",
+            "used": 5,
+            "limit_value": 5,
+            "updated_at": "2026-12-15T16:12:52.840Z"
+          }
+        ],
+        "audit_events": [
+          {
+            "id": "450452ad-a914-4111-83c7-f1d4dd0043d7",
+            "incident_id": "26605d10-ffae-4cab-8676-e0a5e40e4cf5",
+            "action_attempt_id": null,
+            "type": "incident_opened",
+            "title": "Incident opened from alert",
+            "details": null,
+            "timestamp": "2026-12-15T16:12:50.535Z"
+          },
+          {
+            "id": "29168eb9-c084-4ca0-b645-155326624aca",
+            "incident_id": "26605d10-ffae-4cab-8676-e0a5e40e4cf5",
+            "action_attempt_id": null,
+            "type": "event_linked",
+            "title": "Event linked to incident",
+            "details": null,
+            "timestamp": "2026-12-15T16:12:50.535Z"
+          },
+          {
+            "id": "f5bfebb0-e023-4b43-ba85-650c749d2f36",
+            "incident_id": "26605d10-ffae-4cab-8676-e0a5e40e4cf5",
+            "action_attempt_id": null,
+            "type": "state_transition",
+            "title": "OPEN → INVESTIGATING",
+            "details": null,
+            "timestamp": "2026-12-15T16:12:50.535Z"
+          },
+          {
+            "id": "8343da61-0b5d-4d13-a4e3-1c50f7a0be57",
+            "incident_id": "26605d10-ffae-4cab-8676-e0a5e40e4cf5",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "diagnose",
+            "details": {
+              "tool": "application",
+              "usage": {
+                "input": 264,
+                "output": 19,
+                "cost": 0.0007179999999999999
+              }
+            },
+            "timestamp": "2026-12-15T16:12:50.535Z"
+          },
+          {
+            "id": "87bee895-7a30-42b8-ac8e-17cdd886d4dd",
+            "incident_id": "26605d10-ffae-4cab-8676-e0a5e40e4cf5",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "diagnose",
+            "details": {
+              "tool": "database",
+              "usage": {
+                "input": 299,
+                "output": 19,
+                "cost": 0.0007880000000000001
+              }
+            },
+            "timestamp": "2026-12-15T16:12:52.840Z"
+          },
+          {
+            "id": "6a1ec3ad-e3d8-49d2-a566-52866a76902d",
+            "incident_id": "26605d10-ffae-4cab-8676-e0a5e40e4cf5",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "diagnose",
+            "details": {
+              "tool": "health_check",
+              "usage": {
+                "input": 334,
+                "output": 20,
+                "cost": 0.000868
+              }
+            },
+            "timestamp": "2026-12-15T16:12:52.840Z"
+          },
+          {
+            "id": "91f18dba-42e4-4333-851a-5738c7019089",
+            "incident_id": "26605d10-ffae-4cab-8676-e0a5e40e4cf5",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "diagnose",
+            "details": {
+              "tool": "container",
+              "usage": {
+                "input": 369,
+                "output": 19,
+                "cost": 0.000928
+              }
+            },
+            "timestamp": "2026-12-15T16:12:52.840Z"
+          },
+          {
+            "id": "90cb491e-15a9-4286-9b8e-f42e9504d246",
+            "incident_id": "26605d10-ffae-4cab-8676-e0a5e40e4cf5",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "diagnose",
+            "details": {
+              "tool": "dns",
+              "usage": {
+                "input": 405,
+                "output": 56,
+                "cost": 0.0013700000000000001
+              }
+            },
+            "timestamp": "2026-12-15T16:12:52.840Z"
+          },
+          {
+            "id": "e2bae6b0-bbba-4e9b-aea4-e1ebff2bb7b2",
+            "incident_id": "26605d10-ffae-4cab-8676-e0a5e40e4cf5",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "hypothesis",
+            "details": {
+              "usage": {
+                "input": 440,
+                "output": 148,
+                "cost": 0.00236
+              }
+            },
+            "timestamp": "2026-12-15T16:12:52.840Z"
+          },
+          {
+            "id": "8e380ece-8ab0-419e-9620-13834186b271",
+            "incident_id": "26605d10-ffae-4cab-8676-e0a5e40e4cf5",
+            "action_attempt_id": null,
+            "type": "model_decision",
+            "title": "escalate",
+            "details": {
+              "usage": {
+                "input": 442,
+                "output": 15,
+                "cost": 0.001034
+              }
+            },
+            "timestamp": "2026-12-15T16:12:52.840Z"
+          },
+          {
+            "id": "23ea562f-3595-4264-991f-f27a60cf10dd",
+            "incident_id": "26605d10-ffae-4cab-8676-e0a5e40e4cf5",
+            "action_attempt_id": null,
+            "type": "state_transition",
+            "title": "INVESTIGATING → ESCALATED",
+            "details": "Model requested operator review",
+            "timestamp": "2026-12-15T16:12:52.840Z"
+          }
+        ],
+        "resources": [
+          {
+            "id": "svc-app",
+            "name": "Fixture HTTP app",
+            "type": "service"
+          },
+          {
+            "id": "svc-db",
+            "name": "Fixture SQLite dependency",
+            "type": "service"
+          }
+        ],
+        "resource_edges": [
+          {
+            "id": "edge-app-db",
+            "source_resource_id": "svc-app",
+            "target_resource_id": "svc-db",
+            "type": "DEPENDS_ON",
+            "provenance": "declared"
+          }
+        ]
+      }
+    }
+  ],
+  "operational": []
+}
