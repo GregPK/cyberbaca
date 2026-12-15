@@ -17,6 +17,22 @@
         "project": "homepage",
         "service": "homepage"
       }
+    },
+    {
+      "id": "svc-ntfy",
+      "name": "ntfy",
+      "probe": {
+        "url": "http://ntfy.dom/v1/health",
+        "connectAddress": "192.168.1.16"
+      },
+      "upstream": {
+        "url": "http://192.168.1.16:9090/v1/health"
+      },
+      "container": {
+        "name": "ntfy-ntfy-1",
+        "project": "ntfy",
+        "service": "ntfy"
+      }
     }
   ]
 }
