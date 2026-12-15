@@ -60,6 +60,7 @@ export async function replayService(snapshot: Snapshot, incidentId: string, reas
     incident_id: incidentId,
     resource_id: incident.resource_id,
     deterministic_cause: deterministic,
+    proposed_cause: decision?.kind === "conclude_service" ? decision.cause : null,
     pi_cause: accepted ? decision.cause : null,
     agreement: accepted && decision.cause === deterministic,
     evidence_valid: accepted,

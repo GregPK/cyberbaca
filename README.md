@@ -127,6 +127,14 @@ The replay sends the model only the HTTP statuses, typed diagnostic signals, and
 
 ### Ongoing shadow comparison
 
+Run the controlled shadow trial on three local fixtures with known outcomes. The deterministic worker records the observations first. The same runner used by the timer then gives those observations to Pi. The report scores cause accuracy, evidence validity, and agreement for each scenario.
+
+```sh
+SRE_PI_AUTH=chatgpt npm run --silent sre -- eval-service --model pi --shadow --trials 3
+```
+
+Use `--scenario stale_container_state` to run a single case. See the [shadow trial report](evaluation/shadow-trial.md) for a recorded run.
+
 Run the shadow timer on a machine that can reach the dashboard and already has Pi credentials. It reads completed deterministic diagnoses for the listed resources and saves each comparison once in a local SQLite database. Pi receives the same typed observations as in a one-off replay. The timer makes one pass per minute and retries transient model errors up to three attempts per incident.
 
 Create `~/.config/cyberbaca/shadow.env` with these settings. Use the absolute path to your checkout's CLI.

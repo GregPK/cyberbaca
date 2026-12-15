@@ -9,7 +9,7 @@ import { scripted } from "./domain.ts";
 import { FixtureClient } from "./fixture-client.ts";
 import { ServiceMonitor, monitorIntervalMs, monitorStatus } from "./monitor.ts";
 import { monitorConfigReader } from "./monitor-config.ts";
-import { makePiReasoner, makePiServiceReasoner } from "./pi.ts";
+import { makePiReasoner, makePiServiceReasoner, piModelSettings } from "./pi.ts";
 import { Runtime } from "./runtime.ts";
 import { Store } from "./store.ts";
 import type { ServiceReasoner } from "./service-investigation.ts";
@@ -26,6 +26,7 @@ const help = `Usage: npm run --silent sre -- <command> [options]
   eval [--model scripted|pi] [--scenario NAME] [--variant all|baseline|structured|enhanced]
        [--interruption none|after-diagnostic|both]
   eval-service [--model scripted|pi] [--scenario container_stopped|proxy_failure|stale_container_state]
+  eval-service --model pi --shadow [--trials N] [--scenario NAME]
   eval-service --model pi --snapshot FILE --incident ID
   shadow-service (reads SRE_SHADOW_RECORDS_URL and SRE_SHADOW_RESOURCES)
 Options: --db PATH, --fixture-url HTTP_ORIGIN
@@ -63,7 +64,7 @@ async function main() {
       type: { type: "string", default: "unhealthy" }, help: { type: "boolean", short: "h" },
       variant: { type: "string", default: "all" }, scenario: { type: "string" },
       interruption: { type: "string", default: "none" }, snapshot: { type: "string" },
-      incident: { type: "string" }
+      incident: { type: "string" }, shadow: { type: "boolean" }, trials: { type: "string" }
     },
     allowPositionals: true
   });
@@ -82,6 +83,17 @@ async function main() {
     return;
   }
   if (command === "eval-service") {
+    if (values.shadow || values.trials !== undefined) {
+      const trials = Number(values.trials ?? "1");
+      if (!values.shadow || values.model !== "pi" || values.snapshot || values.incident ||
+          !Number.isSafeInteger(trials) || trials < 1) {
+        throw new Error("Use --model pi --shadow with a positive integer --trials and an optional fixture --scenario");
+      }
+      const { evaluateShadowTrials } = await import("../evaluation/services.ts");
+      const result = await evaluateShadowTrials(await makePiServiceReasoner(), trials, values.scenario);
+      print({ model: piModelSettings(), ...result });
+      return;
+    }
     if (values.snapshot || values.incident) {
       if (!values.snapshot || !values.incident || values.scenario || values.model !== "pi") {
         throw new Error("Service replay requires --model pi, --snapshot FILE, and --incident ID");

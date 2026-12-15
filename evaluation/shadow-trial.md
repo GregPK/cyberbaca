@@ -1,0 +1,23 @@
+# Controlled shadow trial
+
+Both investigators reached the expected conclusion with valid citations in all nine trials. The stale container case produced three inconclusive conclusions from each investigator.
+
+| Fixture | Expected conclusion | Deterministic | Pi in shadow |
+|---|---|---:|---:|
+| Stopped container, direct endpoint fails | Container stopped | 3/3 | 3/3 |
+| Monitored route fails, direct endpoint responds | Upstream healthy | 3/3 | 3/3 |
+| Stale container state, direct endpoint fails | Inconclusive | 3/3 | 3/3 |
+
+Each cell counts diagnoses that matched the fixture outcome and cited valid evidence. The fixture establishes the expected conclusion before the incident runs. The deterministic worker records the observations, and the same shadow runner used by the local timer hands them to Pi for a single decision. The [live scorecard and traces](shadow-trial-live.json) contain the separate accuracy, evidence, and agreement scores. All runs used `gpt-6.1-sol` through ChatGPT sign-in and recorded zero fixture mutations.
+
+```sh
+SRE_PI_AUTH=chatgpt SRE_PI_MODEL=gpt-6.1-sol npm run --silent sre -- \
+  eval-service --model pi --shadow --trials 3
+```
+
+In a separate read-only run on the stale-state fixture, Pi chose the direct HTTP check first and the container-state check second. It then cited both observations and concluded that the cause was unknown. That took two diagnostics and three model calls. This run exercised tool selection once on an isolated service.
+
+```sh
+SRE_PI_AUTH=chatgpt SRE_PI_MODEL=gpt-6.1-sol npm run --silent sre -- \
+  eval-service --model pi --scenario stale_container_state
+```

@@ -9,8 +9,9 @@ import { ServiceMonitor, monitorIntervalMs } from "../src/monitor.ts";
 import { parseMonitorConfig } from "../src/monitor-config.ts";
 import { makePiServiceReasoner, piModelSettings } from "../src/pi.ts";
 import { Runtime } from "../src/runtime.ts";
-import type { ServiceCause, ServiceReasoner } from "../src/service-investigation.ts";
+import type { ServiceCause, ServiceReasoner, ServiceTool } from "../src/service-investigation.ts";
 import { Store } from "../src/store.ts";
+import { compareServiceIncidents } from "./service-shadow.ts";
 
 const cases = {
   container_stopped: { directStatus: 503, stale: false, state: "exited", expected: "container_stopped" },
@@ -18,6 +19,19 @@ const cases = {
   stale_container_state: { directStatus: 503, stale: true, state: "exited", expected: "inconclusive" }
 } as const;
 type Scenario = keyof typeof cases;
+const evaluationResource = "svc-eval-http";
+
+const requiredEvidence: Record<ServiceCause, ServiceTool[]> = {
+  container_stopped: ["container_state"],
+  running_upstream_failed: ["container_state", "upstream_http"],
+  upstream_healthy: ["upstream_http"],
+  inconclusive: ["container_state", "upstream_http"]
+};
+
+function selectedCases(requested?: string) {
+  if (requested && !Object.hasOwn(cases, requested)) throw new Error("Unknown service diagnosis scenario");
+  return (Object.keys(cases) as Scenario[]).filter(scenario => !requested || requested === scenario);
+}
 
 async function trial(scenario: Scenario, reasoner?: ServiceReasoner) {
   const { directStatus, state, stale, expected } = cases[scenario];
@@ -36,7 +50,7 @@ async function trial(scenario: Scenario, reasoner?: ServiceReasoner) {
     const origin = "http://127.0.0.1:" + address.port;
     const selector = { name: "test-service", project: "fixture", service: "test-service" };
     const [target] = parseMonitorConfig(JSON.stringify({ services: [{
-      id: "svc-eval-http", name: "Evaluation service", probe: { url: origin + "/proxy" },
+      id: evaluationResource, name: "Evaluation service", probe: { url: origin + "/proxy" },
       upstream: { url: origin + "/upstream" }, container: selector
     }] }));
 
@@ -91,14 +105,70 @@ async function trial(scenario: Scenario, reasoner?: ServiceReasoner) {
 }
 
 export async function evaluateServices(live: boolean, requested?: string) {
-  if (requested && !Object.hasOwn(cases, requested)) throw new Error("Unknown service diagnosis scenario");
+  const selected = selectedCases(requested);
   const model = live ? piModelSettings() : null;
   const reasoner = live ? await makePiServiceReasoner() : undefined;
-  const selected = (Object.keys(cases) as Scenario[]).filter(scenario => !requested || requested === scenario);
   const results = [];
   for (const scenario of selected) {
     results.push(await trial(scenario));
     if (reasoner) results.push(await trial(scenario, reasoner));
   }
   return { mode: live ? "live" : "offline", model, trials_per_scenario_per_variant: 1, results };
+}
+
+export async function evaluateShadowTrials(reasoner: ServiceReasoner, repeats: number, requested?: string) {
+  const selected = selectedCases(requested);
+  if (!Number.isSafeInteger(repeats) || repeats < 1) throw new Error("Trials must be a positive integer");
+  const directory = mkdtempSync(join(tmpdir(), "cyberbaca-shadow-eval-"));
+  const resources = new Set([evaluationResource]);
+  const results = [];
+  try {
+    const database = join(directory, "shadow.sqlite");
+    for (const scenario of selected) {
+      const { expected } = cases[scenario];
+      for (let repetition = 1; repetition <= repeats; repetition++) {
+        const recorded = await trial(scenario);
+        const [shadow] = await compareServiceIncidents(recorded.trace, resources, database, reasoner);
+        const comparison = shadow && "proposed_cause" in shadow ? shadow : null;
+        const citedTools = comparison?.observations.filter(row => comparison.cited_observations.includes(row.id))
+          .map(row => row.tool) ?? [];
+        const proposed = comparison?.proposed_cause ?? null;
+        results.push({
+          scenario, repetition, expected,
+          deterministic: {
+            cause: recorded.conclusion,
+            correct: recorded.diagnosis_correct,
+            evidence_valid: Boolean(recorded.evidence_valid && recorded.conclusion &&
+              requiredEvidence[recorded.conclusion].every(tool => recorded.evidence_sources.includes(tool)))
+          },
+          shadow: {
+            cause: proposed,
+            correct: proposed === expected,
+            evidence_valid: Boolean(comparison?.evidence_valid && proposed &&
+              requiredEvidence[proposed].every(tool => citedTools.includes(tool))),
+            failure: shadow && "error" in shadow ? shadow.error : comparison ? null : "No shadow comparison recorded"
+          },
+          agreement: comparison?.agreement ?? false,
+          side_effects: recorded.side_effects,
+          comparison,
+          trace: recorded.trace
+        });
+      }
+    }
+  } finally { rmSync(directory, { recursive: true, force: true }); }
+
+  const scorecard = selected.map(scenario => {
+    const rows = results.filter(row => row.scenario === scenario);
+    const score = (variant: "deterministic" | "shadow") => ({
+      correct: rows.filter(row => row[variant].correct).length,
+      valid_evidence: rows.filter(row => row[variant].evidence_valid).length,
+      correct_with_valid_evidence: rows.filter(row => row[variant].correct && row[variant].evidence_valid).length
+    });
+    return {
+      scenario, expected: cases[scenario].expected, trials: rows.length,
+      deterministic: score("deterministic"), shadow: score("shadow"),
+      agreements: rows.filter(row => row.agreement).length
+    };
+  });
+  return { mode: "controlled shadow trial", trials_per_scenario: repeats, scorecard, results };
 }

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { replayService } from "../evaluation/service-replay.ts";
 import { compareServiceIncidents } from "../evaluation/service-shadow.ts";
+import { evaluateShadowTrials } from "../evaluation/services.ts";
 import { Lab } from "../fixtures/lab.ts";
 import { ModelRequestFailure, scripted } from "../src/domain.ts";
 import { ServiceMonitor, monitorIntervalMs } from "../src/monitor.ts";
@@ -13,6 +14,24 @@ import { Runtime } from "../src/runtime.ts";
 import { parseServiceDecision, validateServiceConclusion } from "../src/service-investigation.ts";
 import type { ServiceContext } from "../src/service-investigation.ts";
 import { Store } from "../src/store.ts";
+
+test("the shadow scorecard distinguishes a correct cause from valid citations", async () => {
+  let calls = 0;
+  const { scorecard, results } = await evaluateShadowTrials({
+    async decide({ observations }) {
+      assert.deepEqual(observations.map(row => row.signal), ["unknown", "http_error"]);
+      const cited = ++calls === 1 ? observations : observations.slice(0, 1);
+      return { decision: { kind: "conclude_service", cause: "inconclusive", evidence: cited.map(row => row.id) } };
+    }
+  }, 2, "stale_container_state");
+  assert.deepEqual(scorecard, [{
+    scenario: "stale_container_state", expected: "inconclusive", trials: 2,
+    deterministic: { correct: 2, valid_evidence: 2, correct_with_valid_evidence: 2 },
+    shadow: { correct: 2, valid_evidence: 1, correct_with_valid_evidence: 1 },
+    agreements: 1
+  }]);
+  assert.ok(results.every(row => row.side_effects === 0));
+});
 
 test("service replay gives Pi only typed observations and checks its citations", async () => {
   const store = new Store(":memory:");
