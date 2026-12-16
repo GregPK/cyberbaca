@@ -1,0 +1,5 @@
+{
+  "resource": "disk-dockge-data",
+  "path": "/etc/cyberbaca",
+  "threshold": 90
+}

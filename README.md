@@ -116,6 +116,8 @@ npm run --silent sre -- run --once
 
 The worker records the usage at the alert and compares it with the most recent comparable sample from the previous hour. Missing history, a different device, or a capacity change leaves growth inconclusive. The investigation uses filesystem statistics and the existing job and evidence records.
 
+On Dockge, set `SRE_DISK_CONFIG=/etc/cyberbaca/disk.json` in the Compose environment to sample alongside the HTTP checks. [The Dockge configuration](config/disk.json) reads the filesystem containing the existing read-only config mount. On this host, that is the same filesystem that holds Docker's data. The monitor reloads the resource, path, and threshold on each sample cycle.
+
 ## How this fits the harness
 
 HTTP probes and the container-state collector are adapters. They can add resources and need not define their own investigation loop. The worker claims a persisted job, collects typed observations, and writes hypotheses and evidence only while its lease is valid. The fixture and monitored services share incident records, scheduler leases, evidence storage, and the dashboard export.

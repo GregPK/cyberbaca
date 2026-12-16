@@ -59,6 +59,7 @@ services:
     environment:
       SRE_DB: /state/runtime.sqlite
       SRE_MONITOR_CONFIG: /etc/cyberbaca/monitors.json
+      SRE_DISK_CONFIG: ${SRE_DISK_CONFIG:-}
     volumes:
       - state:/state
       - ./config:/etc/cyberbaca:ro

@@ -6,7 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { ModelRequestFailure, scripted } from "./domain.ts";
-import { sampleDisk } from "./disk-pressure.ts";
+import { sampleConfiguredDisk, sampleDisk } from "./disk-pressure.ts";
 import { FixtureClient } from "./fixture-client.ts";
 import { ServiceMonitor, monitorIntervalMs, monitorStatus } from "./monitor.ts";
 import { monitorConfigReader } from "./monitor-config.ts";
@@ -163,12 +163,25 @@ async function main() {
         if (id && !targets.some(target => target.id === id)) throw new Error("Monitor resource is not configured");
         print(id ? monitorStatus(store, id) : targets.map(target => monitorStatus(store, target.id)));
       } else if (subcommand === "run") {
+        const diskConfig = process.env.SRE_DISK_CONFIG;
+        let lastDiskError: string | undefined;
         await runLoop(async () => {
           const targets = await readMonitorTargets();
           const samples = await Promise.all(targets.map(async target => ({
             resource: target.id, sample: await new ServiceMonitor(store, target).poll()
           })));
-          if (values.once) print(samples);
+          let diskSample: Awaited<ReturnType<typeof sampleConfiguredDisk>> | undefined;
+          if (diskConfig) {
+            try {
+              diskSample = await sampleConfiguredDisk(store, diskConfig);
+              lastDiskError = undefined;
+            } catch (error) {
+              const message = error instanceof Error ? error.message : "Could not read disk usage";
+              if (message !== lastDiskError) console.error("Disk monitor: " + message);
+              lastDiskError = message;
+            }
+          }
+          if (values.once) print(diskSample ? [...samples, { resource: diskSample.resource, sample: diskSample }] : samples);
           return false;
         }, monitorIntervalMs, values.once ?? false);
       } else {

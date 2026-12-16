@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { stat, statfs } from "node:fs/promises";
+import { readFile, stat, statfs } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { Store } from "./store.ts";
 
@@ -11,6 +11,15 @@ type DiskSample = {
 function pressure(sample: DiskSample) {
   const capacityForUsers = sample.used_bytes + sample.available_bytes;
   return capacityForUsers > 0 ? 100 * sample.used_bytes / capacityForUsers : 100;
+}
+
+export async function sampleConfiguredDisk(store: Store, configPath: string) {
+  const config = JSON.parse(await readFile(configPath, "utf8"));
+  if (!config || typeof config.resource !== "string" || typeof config.path !== "string" ||
+      !config.path.startsWith("/") || typeof config.threshold !== "number") {
+    throw new Error("Disk configuration requires a resource, an absolute path, and a numeric threshold");
+  }
+  return sampleDisk(store, config.resource, config.path, config.threshold);
 }
 
 export async function sampleDisk(store: Store, resource: string, selectedPath: string, threshold: number) {
