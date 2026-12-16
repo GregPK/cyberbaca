@@ -114,7 +114,7 @@ Run the controlled comparison locally with a saved ChatGPT sign-in.
 SRE_PI_AUTH=chatgpt npm run --silent sre -- eval-service --model pi
 ```
 
-The evaluation covers a stopped container, a failed proxy with a healthy direct endpoint, and stale container state with a failing direct endpoint. It reports conclusions, evidence sources, diagnostic calls, and model calls for each variant. Omit `--model pi` to run only deterministic investigation. A local worker with the Pi dependencies can opt in to model-led service investigation with `run --service-model pi`. This setting is independent of `--model`, which selects the fixture investigator. The deployed Dockge worker uses deterministic service investigation.
+The evaluation covers a stopped container, a failed proxy with a healthy direct endpoint, and stale container state with a failing direct endpoint. It reports conclusions, evidence sources, diagnostic calls, and model calls for each variant. Omit `--model pi` to run only deterministic investigation. A worker with the Pi dependencies can opt in to model-led service investigation with `run --service-model pi`. This setting is independent of `--model`, which selects the fixture investigator.
 
 To try model-led investigation on one configured service, pass its resource ID to the worker. Other services continue through the deterministic investigator. Repeat `--service-resource` to include additional services, or omit it to use the model for every configured service.
 
@@ -124,7 +124,7 @@ SRE_PI_AUTH=chatgpt npm run --silent sre -- run --service-model pi --service-res
 
 If the model cannot initialize, runs out of budget, or exhausts its retries, the worker records the reason and finishes the investigation using the deterministic rules. It uses saved observations and runs only the configured checks still missing. The resulting diagnosis is recorded as a fallback and recovery still depends on the monitor's health checks.
 
-On Dockge, the worker image includes Pi. To sign this worker into ChatGPT, run the following command and choose `device_code`. Complete sign-in in your browser. The worker stores its sign-in in the private `pi_auth` volume.
+On Dockge, the worker image includes Pi. To sign this worker into ChatGPT, run the following command. Open the link it prints, approve access in your browser, then paste the full callback URL from your browser into the SSH terminal. The worker stores its sign-in in the private `pi_auth` volume.
 
 ```sh
 ssh -tt docker.dom 'cd /opt/stacks/cyberbaca && docker compose exec worker node src/cli.ts auth login'
