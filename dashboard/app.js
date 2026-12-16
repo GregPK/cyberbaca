@@ -150,6 +150,7 @@ const diagnosisLabels = {
   running_upstream_failed: "Container running, direct endpoint failed",
   upstream_healthy: "Direct endpoint healthy",
   disk_pressure: "Filesystem usage reached the threshold",
+  disk_below_threshold: "Filesystem usage below the threshold",
   inconclusive: "Inconclusive"
 };
 const checkLabels = {

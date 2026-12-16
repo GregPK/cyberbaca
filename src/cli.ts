@@ -5,8 +5,9 @@ import { homedir, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
+import { ingestAlertmanager, readAlertNotification } from "./alertmanager.ts";
 import { ModelRequestFailure, scripted } from "./domain.ts";
-import { sampleConfiguredDisk, sampleDisk } from "./disk-pressure.ts";
+import { readDiskConfig, sampleConfiguredDisk, sampleDisk } from "./disk-pressure.ts";
 import { FixtureClient } from "./fixture-client.ts";
 import { ServiceMonitor, monitorIntervalMs, monitorStatus } from "./monitor.ts";
 import { monitorConfigReader } from "./monitor-config.ts";
@@ -20,6 +21,7 @@ const help = `Usage: npm run --silent sre -- <command> [options]
       [--service-resource ID ...]
   monitor run [--once] | status [RESOURCE_ID]
   disk sample RESOURCE_ID --path DIRECTORY [--threshold PERCENT]
+  alert ingest alertmanager (reads a notification from standard input)
   incident trigger [--resource svc-app|svc-db] [--source manual] [--event-id ID] [--type unhealthy|unavailable]
   incident list | show ID | cancel ID
   action approve ID | reject ID
@@ -151,6 +153,14 @@ async function main() {
   const store = new Store(database);
   try {
     chmodSync(database, 0o600);
+    if (command === "alert") {
+      if (subcommand !== "ingest" || id !== "alertmanager" || !process.env.SRE_DISK_CONFIG) {
+        throw new Error("Use alert ingest alertmanager with SRE_DISK_CONFIG and a notification on standard input");
+      }
+      const config = await readDiskConfig(process.env.SRE_DISK_CONFIG);
+      print(ingestAlertmanager(store, await readAlertNotification(), config.resource));
+      return;
+    }
     if (command === "disk") {
       if (subcommand !== "sample" || !id || !values.path) throw new Error("Use disk sample RESOURCE_ID --path DIRECTORY");
       print(await sampleDisk(store, id, values.path, Number(values.threshold)));
@@ -209,7 +219,8 @@ async function main() {
       readMonitorTargets,
       monitorTelemetryDir: resolve(process.env.SRE_MONITOR_TELEMETRY_DIR ?? ".monitor-telemetry"),
       serviceReasoner: command === "run" && serviceModelMode === "pi" ? serviceReasoner : undefined,
-      modelServiceIds: serviceIds && new Set(serviceIds)
+      modelServiceIds: serviceIds && new Set(serviceIds),
+      diskConfigPath: process.env.SRE_DISK_CONFIG
     });
     if (command === "run") {
       await runLoop(() => runtime.tick(), 250, values.once ?? false);

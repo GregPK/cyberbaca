@@ -120,6 +120,14 @@ On Dockge, set `SRE_DISK_CONFIG=/etc/cyberbaca/disk.json` in the Compose environ
 
 The Dockge drill lowered the configured threshold from 90% to 47% while usage was 52.7%. The incident recorded the usage reading and no change in used bytes over the preceding sample interval of about 30 seconds. Restoring 90% resolved the incident on the next sample. The drill recorded zero action attempts.
 
+An operator or existing receiver can send an Alertmanager version 4 notification to the same worker database through the CLI. Set the firing alert's `alertname` label to `DiskPressure` and its `resource` label to the resource configured in `SRE_DISK_CONFIG`. The adapter uses the fingerprint and start time to deduplicate delivery. The worker takes a fresh filesystem reading and compares it with the oldest comparable sample in the previous hour.
+
+```sh
+ssh -T docker.dom 'cd /opt/stacks/cyberbaca && docker compose exec -T monitor node src/cli.ts alert ingest alertmanager' < notification.json
+```
+
+Set `alertOnly` to `true` in the disk config when an external alert source should open incidents. The sampler still collects history and closes incidents after a healthy reading. Recovery uses the local measurement.
+
 ## How this fits the harness
 
 HTTP probes and the container-state collector are adapters. They can add resources and need not define their own investigation loop. The worker claims a persisted job, collects typed observations, and writes hypotheses and evidence only while its lease is valid. The fixture and monitored services share incident records, scheduler leases, evidence storage, and the dashboard export.

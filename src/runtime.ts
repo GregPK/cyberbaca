@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { diagnoseDiskPressure } from "./disk-pressure.ts";
+import { diagnoseDiskPressure, readDiskConfig, readDiskSample } from "./disk-pressure.ts";
 import { hypothesisFeedback, ModelRequestFailure, parseDecision, supports, toolSignals } from "./domain.ts";
 import type { Cause, Decision, Fixture, Observation, Reasoner, Tool, Verification } from "./domain.ts";
 import { Store } from "./store.ts";
@@ -29,6 +29,7 @@ type Options = {
   clock?: () => number; approvalMs?: number; sustainedMs?: number; timeoutMs?: number; sampleMs?: number;
   readMonitorTargets?: () => Promise<MonitorTarget[]>; monitorTelemetryDir?: string; serviceReasoner?: ServiceReasoner;
   modelServiceIds?: ReadonlySet<string>;
+  diskConfigPath?: string;
 };
 type Wait = { id: string; first_good_at: number | null; last_good_at: number | null; deadline: number; required_ms: number };
 
@@ -45,6 +46,7 @@ export class Runtime {
   readonly monitorTelemetryDir: string | undefined;
   readonly serviceReasoner: ServiceReasoner | undefined;
   readonly modelServiceIds: Options["modelServiceIds"];
+  readonly diskConfigPath: Options["diskConfigPath"];
 
   constructor(store: Store, fixture: Fixture, reasoner: Reasoner, options: Options = {}) {
     this.store = store;
@@ -59,6 +61,7 @@ export class Runtime {
     this.monitorTelemetryDir = options.monitorTelemetryDir;
     this.serviceReasoner = options.serviceReasoner;
     this.modelServiceIds = options.modelServiceIds;
+    this.diskConfigPath = options.diskConfigPath;
   }
 
   ingest(event: { source: string; sourceId: string; resource: string; type: string }): { id: string; duplicate: boolean } {
@@ -134,11 +137,7 @@ export class Runtime {
     switch (job.continuation) {
       case "investigate": await this.investigate(job); break;
       case "inspect_http_service": await this.investigateService(job); break;
-      case "inspect_disk_pressure": this.owned(job, now => {
-        if (this.incident(job.incident_id).state === "OPEN") this.transition(job.incident_id, "INVESTIGATING", null, now);
-        diagnoseDiskPressure(this.store, job.incident_id, now);
-        this.complete(job);
-      }); break;
+      case "inspect_disk_pressure": await this.investigateDisk(job); break;
       case "approval": this.checkApproval(job); break;
       case "dispatch": await this.dispatch(job); break;
       case "verify": await this.verify(job); break;
@@ -207,6 +206,29 @@ export class Runtime {
       ON CONFLICT(incident_id,type) DO UPDATE SET used=used+excluded.used, updated_at=excluded.updated_at`,
       randomUUID(), incident, type, quantity, limits[type], now);
     return true;
+  }
+
+  private async investigateDisk(job: Job) {
+    const starting = this.owned(job, now => {
+      const incident = this.incident(job.incident_id);
+      if (incident.state === "OPEN") this.transition(incident.id, "INVESTIGATING", null, now);
+      const external = this.store.get("SELECT id FROM audit_events WHERE incident_id=? AND type='disk_alert_opened_externally'", incident.id);
+      if (external) return incident;
+      diagnoseDiskPressure(this.store, incident.id, incident.resource_id, now);
+      this.complete(job);
+    });
+    if (!starting) return;
+
+    let reading: Awaited<ReturnType<typeof readDiskSample>> | undefined;
+    try {
+      const config = this.diskConfigPath && await readDiskConfig(this.diskConfigPath);
+      if (config && config.resource === starting.resource_id) reading = await readDiskSample(config.path, config.threshold);
+    } catch { /* Missing or inaccessible local statistics cannot confirm an external alert. */ }
+    this.owned(job, now => {
+      if (reading) diagnoseDiskPressure(this.store, starting.id, starting.resource_id, now, reading);
+      else this.store.audit(now, starting.id, "disk_investigation_incomplete", "Fresh filesystem usage is unavailable");
+      this.complete(job);
+    });
   }
 
   private async investigateService(job: Job) {

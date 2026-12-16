@@ -34,6 +34,7 @@ services:
       SRE_BROKER_TOKEN: ${SRE_BROKER_TOKEN:?Set a fixture broker token}
       SRE_MONITOR_CONFIG: /etc/cyberbaca/monitors.json
       SRE_MONITOR_TELEMETRY_DIR: /run/cyberbaca-monitor
+      SRE_DISK_CONFIG: ${SRE_DISK_CONFIG:-}
       SRE_SERVICE_MODEL: ${SRE_NTFY_INVESTIGATOR:-deterministic}
       SRE_SERVICE_MODEL_RESOURCES: svc-ntfy
       SRE_PI_PROVIDER: openai
