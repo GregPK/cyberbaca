@@ -128,6 +128,8 @@ ssh -T docker.dom 'cd /opt/stacks/cyberbaca && docker compose exec -T monitor no
 
 Set `alertOnly` to `true` in the disk config when an external alert source should open incidents. The sampler still collects history and closes incidents after a healthy reading. Recovery uses the local measurement.
 
+The Dockge alert drill sent the same notification twice while the worker was stopped. Both deliveries identified the same incident and left one investigation job queued. After restart, the worker took a fresh reading of 52.8% and compared it with a reading about ten and a half minutes earlier. Restoring the 90% threshold resolved the incident on the next healthy sample. Replaying the notification after recovery still returned the original incident.
+
 ## How this fits the harness
 
 HTTP probes and the container-state collector are adapters. They can add resources and need not define their own investigation loop. The worker claims a persisted job, collects typed observations, and writes hypotheses and evidence only while its lease is valid. The fixture and monitored services share incident records, scheduler leases, evidence storage, and the dashboard export.
