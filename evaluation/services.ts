@@ -81,6 +81,7 @@ async function trial(scenario: Scenario, reasoner?: ServiceReasoner) {
       { cause: ServiceCause; evidence: string[] } | undefined;
     const linked = conclusion?.evidence.every(id => trace.evidence.some(row => row.id === id) &&
       trace.hypothesis_evidence.some(row => row.evidence_id === id && (conclusion.cause === "inconclusive" || row.type === "supports")));
+    const fallback = trace.audit_events.find(row => row.type === "service_model_fallback");
     return {
       scenario,
       variant: reasoner ? "pi" : "deterministic",
@@ -92,7 +93,8 @@ async function trial(scenario: Scenario, reasoner?: ServiceReasoner) {
       diagnostic_calls: trace.tool_calls.length,
       model_calls: trace.budget_ledger.find(row => row.type === "model_calls")?.used ?? 0,
       blocked: trace.audit_events.filter(row => row.type === "service_decision_rejected").length,
-      failure: trace.audit_events.find(row => row.type === "service_investigation_incomplete")?.title ?? null,
+      failure: trace.audit_events.find(row => row.type === "service_investigation_incomplete")?.title ?? fallback?.title ?? null,
+      ...(fallback && { investigator: "deterministic_fallback" }),
       side_effects: trace.action_attempts.length,
       elapsed_ms: Math.round(performance.now() - began),
       trace

@@ -226,7 +226,9 @@ export class Runtime {
       return;
     }
 
-    if (this.serviceReasoner && (this.modelServiceIds?.has(target.id) ?? true)) {
+    const fallback = this.store.get(`SELECT id FROM audit_events
+      WHERE incident_id=? AND type='service_model_fallback' LIMIT 1`, incident.id);
+    if (!fallback && this.serviceReasoner && (this.modelServiceIds?.has(target.id) ?? true)) {
       await this.investigateServiceWithModel(job, target, sample, this.serviceReasoner);
       return;
     }
@@ -252,7 +254,8 @@ export class Runtime {
       const supported = hypotheses.find(hypothesis => hypothesis.status === "supported");
       const evidence = supported ? supported.links.filter(([id, relation]) => id && relation === "supports").map(([id]) => id) :
         observations.map(entry => entry.id);
-      this.store.audit(now, incident.id, "service_diagnosed", "Recorded read-only service hypotheses", null,
+      const title = fallback ? "Recorded read-only service hypotheses after model fallback" : "Recorded read-only service hypotheses";
+      this.store.audit(now, incident.id, "service_diagnosed", title, null,
         { cause: supported?.cause ?? "inconclusive", evidence });
       this.complete(job);
     });
@@ -302,7 +305,7 @@ export class Runtime {
       const progress = this.loadServiceProgress(job, target, sample, now);
       if (!progress) return;
       if (!this.spend(id, "model_calls", 1, now) || !this.spend(id, "input_tokens", 4000, now) || !this.spend(id, "output_tokens", 512, now)) {
-        this.endServiceInvestigation(job, now, "Model budget exhausted");
+        this.fallbackServiceInvestigation(job, now, "Model budget exhausted");
         return;
       }
       const { proxy, available, observations } = progress;
@@ -368,8 +371,13 @@ export class Runtime {
     this.store.audit(now, job.incident_id, type, reason);
     const attempts = this.store.get<{ count: number }>(
       "SELECT count(*) AS count FROM audit_events WHERE incident_id=? AND type=?", job.incident_id, type)!.count;
-    if (attempts > retries) this.endServiceInvestigation(job, now, reason);
+    if (attempts > retries) this.fallbackServiceInvestigation(job, now, reason);
     else this.schedule(job, job.continuation, now + (type === "service_model_error" ? 1000 * 2 ** (attempts - 1) : 0));
+  }
+
+  private fallbackServiceInvestigation(job: Job, now: number, reason: string) {
+    this.store.audit(now, job.incident_id, "service_model_fallback", reason);
+    this.schedule(job, job.continuation, now);
   }
 
   private endServiceInvestigation(job: Job, now: number, reason: string) {

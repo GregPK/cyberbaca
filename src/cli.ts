@@ -5,7 +5,7 @@ import { homedir, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
-import { scripted } from "./domain.ts";
+import { ModelRequestFailure, scripted } from "./domain.ts";
 import { FixtureClient } from "./fixture-client.ts";
 import { ServiceMonitor, monitorIntervalMs, monitorStatus } from "./monitor.ts";
 import { monitorConfigReader } from "./monitor-config.ts";
@@ -172,10 +172,20 @@ async function main() {
       const unknown = serviceIds.find(id => !targets.some(target => target.id === id));
       if (unknown !== undefined) throw new Error("Model-led service is not configured: " + unknown);
     }
+    let serviceModel: ServiceReasoner | undefined;
+    const serviceReasoner: ServiceReasoner = {
+      async decide(context) {
+        if (!serviceModel) {
+          try { serviceModel = await makePiServiceReasoner(); }
+          catch { throw new ModelRequestFailure("Could not initialize the service model", false); }
+        }
+        return serviceModel.decide(context);
+      }
+    };
     const runtime = new Runtime(store, fixture, reasoner, {
       readMonitorTargets,
       monitorTelemetryDir: resolve(process.env.SRE_MONITOR_TELEMETRY_DIR ?? ".monitor-telemetry"),
-      serviceReasoner: command === "run" && values["service-model"] === "pi" ? await makePiServiceReasoner() : undefined,
+      serviceReasoner: command === "run" && values["service-model"] === "pi" ? serviceReasoner : undefined,
       modelServiceIds: serviceIds && new Set(serviceIds)
     });
     if (command === "run") {

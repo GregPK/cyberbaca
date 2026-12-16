@@ -220,3 +220,54 @@ test("a replacement worker resumes model-directed diagnosis from saved tool evid
     assert.equal(records.action_attempts.length, 0);
   } finally { store.close(); lab.close(); rmSync(directory, { recursive: true, force: true }); }
 });
+
+test("service fallback survives worker replacement and reuses the saved diagnostic", async t => {
+  const directory = mkdtempSync(join(tmpdir(), "cyberbaca-service-fallback-"));
+  const path = join(directory, "state.sqlite");
+  let store = new Store(path);
+  const lab = new Lab();
+  const targets = parseMonitorConfig(JSON.stringify({ services: [{
+    id: "svc-fallback-test", name: "Fallback test", probe: { url: "http://127.0.0.1:7777/proxy" },
+    upstream: { url: "http://127.0.0.1:7777/direct" }
+  }] }));
+  let time = Date.now();
+  let probes = 0;
+  const clock = () => time;
+  t.mock.method(globalThis, "fetch", async (url: URL) => {
+    if (url.pathname !== "/direct") return new Response(null, { status: 502 });
+    probes++;
+    return new Response(null, { status: 200 });
+  });
+  const options = { clock, readMonitorTargets: async () => targets };
+  try {
+    const monitor = new ServiceMonitor(store, targets[0], clock);
+    for (let n = 0; n < 3; n++) { await monitor.poll(); time += monitorIntervalMs; }
+    const first = new Runtime(store, lab, scripted, {
+      ...options, serviceReasoner: {
+        async decide({ observations }) {
+          if (!observations.length) return { decision: { kind: "check_service", tool: "upstream_http" } };
+          throw new ModelRequestFailure("Provider unavailable", false);
+        }
+      }
+    });
+    assert.equal(await first.tick(), true);
+    assert.equal(await first.tick(), true);
+    const saved = store.snapshot().evidence.find(row => row.source === "upstream_http")?.id;
+    store.close();
+    store = new Store(path);
+    const replacement = new Runtime(store, lab, scripted, {
+      ...options, serviceReasoner: { async decide() { assert.fail("A fallback must not call the model again"); } }
+    });
+    assert.equal(await replacement.tick(), true);
+    assert.equal(await replacement.tick(), false);
+    const records = store.snapshot();
+    assert.equal(probes, 1);
+    assert.equal(records.jobs[0].status, "done");
+    assert.equal(records.incidents[0].state, "INVESTIGATING");
+    assert.equal(records.action_attempts.length, 0);
+    assert.equal(records.audit_events.filter(row => row.type === "service_model_fallback").length, 1);
+    const diagnosis = records.audit_events.find(row => row.type === "service_diagnosed");
+    assert.equal(diagnosis?.title, "Recorded read-only service hypotheses after model fallback");
+    assert.deepEqual(diagnosis?.details, { cause: "upstream_healthy", evidence: [saved] });
+  } finally { store.close(); lab.close(); rmSync(directory, { recursive: true, force: true }); }
+});

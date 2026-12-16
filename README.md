@@ -122,6 +122,8 @@ To try model-led investigation on one configured service, pass its resource ID t
 SRE_PI_AUTH=chatgpt npm run --silent sre -- run --service-model pi --service-resource svc-ntfy
 ```
 
+If the model cannot initialize, runs out of budget, or exhausts its retries, the worker records the reason and finishes the investigation using the deterministic rules. It uses saved observations and runs only the configured checks still missing. The resulting diagnosis is recorded as a fallback and recovery still depends on the monitor's health checks.
+
 To compare Pi with a recorded Dockge diagnosis, export a snapshot from the dashboard and copy the incident ID from its record. Replay the incident locally using your existing Pi sign-in.
 
 ```sh
