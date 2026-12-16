@@ -60,7 +60,7 @@ async function main() {
     options: {
       db: { type: "string" }, "fixture-url": { type: "string" }, once: { type: "boolean" },
       model: { type: "string", default: "scripted" }, resource: { type: "string", default: "svc-app" },
-      "service-model": { type: "string", default: "deterministic" },
+      "service-model": { type: "string" },
       "service-resource": { type: "string", multiple: true },
       source: { type: "string", default: "manual" }, "event-id": { type: "string" },
       type: { type: "string", default: "unhealthy" }, help: { type: "boolean", short: "h" },
@@ -73,11 +73,13 @@ async function main() {
   const [command, subcommand, id] = positionals;
   if (values.help || !command) { console.log(help); return; }
   if (!["scripted", "pi"].includes(values.model)) throw new Error("Unknown model mode");
-  if (!["deterministic", "pi"].includes(values["service-model"])) throw new Error("Unknown service model mode");
-  const serviceIds = values["service-resource"];
-  if (serviceIds && (command !== "run" || values["service-model"] !== "pi")) {
+  const serviceModelMode = values["service-model"] ?? (command === "run" ? process.env.SRE_SERVICE_MODEL : undefined) ?? "deterministic";
+  if (!["deterministic", "pi"].includes(serviceModelMode)) throw new Error("Unknown service model mode");
+  if (values["service-resource"] && (command !== "run" || serviceModelMode !== "pi")) {
     throw new Error("Use --service-resource with run --service-model pi");
   }
+  const serviceIds = values["service-resource"] ??
+    (command === "run" && serviceModelMode === "pi" ? process.env.SRE_SERVICE_MODEL_RESOURCES?.split(",").map(id => id.trim()) : undefined);
   if (command === "auth") {
     const { chatgptAuth } = await import("./pi-auth.ts");
     await chatgptAuth(subcommand);
@@ -185,7 +187,7 @@ async function main() {
     const runtime = new Runtime(store, fixture, reasoner, {
       readMonitorTargets,
       monitorTelemetryDir: resolve(process.env.SRE_MONITOR_TELEMETRY_DIR ?? ".monitor-telemetry"),
-      serviceReasoner: command === "run" && values["service-model"] === "pi" ? serviceReasoner : undefined,
+      serviceReasoner: command === "run" && serviceModelMode === "pi" ? serviceReasoner : undefined,
       modelServiceIds: serviceIds && new Set(serviceIds)
     });
     if (command === "run") {

@@ -120,7 +120,13 @@ export async function chatgptAuth(command: string | undefined) {
   try {
     await models.login("openai", "oauth", {
       signal: timeout,
-      prompt: prompt => terminal.question(prompt.message + " ", { signal: prompt.signal ?? timeout }),
+      async prompt(prompt) {
+        const options = { signal: prompt.signal ?? timeout };
+        if (prompt.type !== "select") return terminal.question(prompt.message + " ", options);
+        const choices = prompt.options.map(choice => choice.id + " (" + choice.label + ")").join(", ");
+        const answer = await terminal.question(prompt.message + "\n" + choices + "\n> ", options);
+        return answer.trim() || prompt.options[0]?.id || "";
+      },
       notify(event) {
         if (event.type === "auth_url") {
           console.log("Open this link to sign in with ChatGPT\n" + event.url);

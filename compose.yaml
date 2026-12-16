@@ -23,7 +23,7 @@ services:
     build:
       context: .
       dockerfile: deploy/Dockerfile
-      target: worker
+      target: worker-pi
     depends_on:
       fixture:
         condition: service_healthy
@@ -34,10 +34,16 @@ services:
       SRE_BROKER_TOKEN: ${SRE_BROKER_TOKEN:?Set a fixture broker token}
       SRE_MONITOR_CONFIG: /etc/cyberbaca/monitors.json
       SRE_MONITOR_TELEMETRY_DIR: /run/cyberbaca-monitor
+      SRE_SERVICE_MODEL: ${SRE_NTFY_INVESTIGATOR:-deterministic}
+      SRE_SERVICE_MODEL_RESOURCES: svc-ntfy
+      SRE_PI_PROVIDER: openai
+      SRE_PI_AUTH: chatgpt
+      XDG_CONFIG_HOME: /pi-auth
     volumes:
       - state:/state
       - ./config:/etc/cyberbaca:ro
       - ./.monitor-telemetry:/run/cyberbaca-monitor:ro
+      - pi_auth:/pi-auth
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]
@@ -84,3 +90,4 @@ services:
 
 volumes:
   state:
+  pi_auth:

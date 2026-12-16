@@ -124,6 +124,14 @@ SRE_PI_AUTH=chatgpt npm run --silent sre -- run --service-model pi --service-res
 
 If the model cannot initialize, runs out of budget, or exhausts its retries, the worker records the reason and finishes the investigation using the deterministic rules. It uses saved observations and runs only the configured checks still missing. The resulting diagnosis is recorded as a fallback and recovery still depends on the monitor's health checks.
 
+On Dockge, the worker image includes Pi. To sign this worker into ChatGPT, run the following command and choose `device_code`. Complete sign-in in your browser. The worker stores its sign-in in the private `pi_auth` volume.
+
+```sh
+ssh -tt docker.dom 'cd /opt/stacks/cyberbaca && docker compose exec worker node src/cli.ts auth login'
+```
+
+Set `SRE_NTFY_INVESTIGATOR=pi` in the stack's `.env` and recreate just the worker with `docker compose up -d --no-deps worker`. The selection applies to ntfy. Set it to `deterministic` and recreate the worker to return ntfy to the built-in rules.
+
 To compare Pi with a recorded Dockge diagnosis, export a snapshot from the dashboard and copy the incident ID from its record. Replay the incident locally using your existing Pi sign-in.
 
 ```sh

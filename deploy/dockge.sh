@@ -46,5 +46,5 @@ REMOTE
 )
 
 printf 'Deploying commit %s to docker.dom:/opt/stacks/cyberbaca\n' "$commit"
-git -C "$root" archive "$commit" -- compose.yaml package.json src fixtures dashboard deploy config HOMELAB_SRE_SPEC.html |
+git -C "$root" archive "$commit" -- compose.yaml package.json package-lock.json src fixtures dashboard deploy config HOMELAB_SRE_SPEC.html |
   ssh -T -o BatchMode=yes docker.dom "$remote_command"
