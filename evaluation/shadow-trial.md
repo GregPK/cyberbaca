@@ -27,3 +27,9 @@ SRE_PI_AUTH=chatgpt SRE_PI_MODEL=gpt-6.1-sol npm run --silent sre -- \
 A separate local worker used `--service-model pi --service-resource svc-ntfy` and wrote to a temporary SQLite database. Its copy of the ntfy configuration pointed the monitored check at a route that returned HTTP 404. The direct health endpoint stayed available.
 
 Pi chose the direct HTTP check, received HTTP 200, and cited that observation in its `upstream_healthy` conclusion. The investigation took one diagnostic and two model calls. The pilot recorded zero action attempts.
+
+## Deferred experiment
+
+Continue using OpenAI through Pi for model-led investigations. Revisit a small local decision tree as a fixed-choice investigator for typed observations. Give it the same available checks and conclusions as Pi, including the option to leave the cause inconclusive. Keep evidence validation in the harness.
+
+Compare the tree with the existing rules and Pi on held-out fixtures with missing or conflicting observations. Give each investigator the same starting observations and score diagnosis accuracy, valid citations, appropriate inconclusive results, probe count, and end-to-end latency.
