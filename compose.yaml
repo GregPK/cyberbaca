@@ -91,7 +91,7 @@ services:
     security_opt: [no-new-privileges:true]
 
   alert-receiver:
-    profiles: [alerts]
+    profiles: [alerts, prometheus]
     build:
       context: .
       dockerfile: deploy/Dockerfile
@@ -101,12 +101,19 @@ services:
       SRE_DB: /state/runtime.sqlite
       SRE_DISK_CONFIG: ${SRE_DISK_CONFIG:-}
       SRE_ALERT_TOKEN_FILE: /run/secrets/alert-token
+      SRE_METRICS_TOKEN_FILE: ${SRE_METRICS_TOKEN_FILE:-}
     volumes:
       - state:/state
       - ./config:/etc/cyberbaca:ro
       - type: bind
         source: ./.alert-secrets/token
         target: /run/secrets/alert-token
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${SRE_DISK_METRICS_TOKEN_PATH:-./.alert-secrets/token}
+        target: /run/secrets/metrics-token
         read_only: true
         bind:
           create_host_path: false
@@ -120,6 +127,53 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
 
+  prometheus:
+    profiles: [prometheus]
+    image: quay.io/prometheus/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/cyberbaca/prometheus.yaml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.size=256MB
+    group_add: ["1000"]
+    volumes:
+      - ./config:/etc/cyberbaca:ro
+      - prometheus_data:/prometheus
+      - type: bind
+        source: ./.alert-secrets/metrics
+        target: /run/secrets/metrics-token
+        read_only: true
+        bind:
+          create_host_path: false
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+  alertmanager:
+    profiles: [prometheus]
+    image: quay.io/prometheus/alertmanager:v0.35.1
+    command:
+      - --config.file=/etc/cyberbaca/alertmanager.yaml
+      - --storage.path=/alertmanager
+      - --cluster.listen-address=
+    group_add: ["1000"]
+    volumes:
+      - ./config:/etc/cyberbaca:ro
+      - alertmanager_data:/alertmanager
+      - type: bind
+        source: ./.alert-secrets/token
+        target: /run/secrets/alert-token
+        read_only: true
+        bind:
+          create_host_path: false
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
 volumes:
   state:
   pi_auth:
+  prometheus_data:
+  alertmanager_data:

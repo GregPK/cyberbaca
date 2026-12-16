@@ -162,7 +162,9 @@ async function main() {
       if (!diskConfig || !tokenFile) throw new Error("Set SRE_DISK_CONFIG and SRE_ALERT_TOKEN_FILE");
       await readDiskConfig(diskConfig);
       const { createAlertWebhook } = await import("./alert-webhook.ts");
-      const server = createAlertWebhook(store, diskConfig, (await readFile(tokenFile, "utf8")).trim());
+      const metricsFile = process.env.SRE_METRICS_TOKEN_FILE;
+      const metricsToken = metricsFile ? (await readFile(metricsFile, "utf8")).trim() : undefined;
+      const server = createAlertWebhook(store, diskConfig, (await readFile(tokenFile, "utf8")).trim(), metricsToken);
       const stop = () => server.close();
       process.once("SIGINT", stop);
       process.once("SIGTERM", stop);

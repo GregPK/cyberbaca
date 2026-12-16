@@ -9,7 +9,7 @@ type DiskSample = {
 };
 type DiskConfig = { resource: string; path: string; threshold: number; alertOnly?: boolean };
 
-function pressure(sample: DiskSample) {
+export function diskUsagePercent(sample: DiskSample) {
   const capacityForUsers = sample.used_bytes + sample.available_bytes;
   return capacityForUsers > 0 ? 100 * sample.used_bytes / capacityForUsers : 100;
 }
@@ -96,7 +96,7 @@ export function recordDiskSample(store: Store, resource: string, sample: DiskSam
     store.run(`DELETE FROM disk_samples WHERE resource_id=? AND timestamp IN (
       SELECT timestamp FROM disk_samples WHERE resource_id=? ORDER BY timestamp DESC LIMIT -1 OFFSET 120)`, resource, resource);
     const { latest, active: incident } = diskIncident(store, resource);
-    const usedPercent = pressure(sample);
+    const usedPercent = diskUsagePercent(sample);
     const aboveThreshold = usedPercent >= sample.threshold_pct;
     let incidentId = incident?.id;
     if (aboveThreshold && !incident && !alertOnly) {
@@ -155,9 +155,9 @@ export function diagnoseDiskPressure(store: Store, incident: string, resource: s
     return;
   }
   const { sample, previous } = reading;
-  const aboveThreshold = pressure(sample) >= sample.threshold_pct;
+  const aboveThreshold = diskUsagePercent(sample) >= sample.threshold_pct;
   const usage = store.saveEvidence(incident, fresh ? "Filesystem usage at diagnosis" : "Filesystem usage at alert", "disk_usage",
-    { ...sample, used_percent: pressure(sample) }, sample.timestamp, now, "Filesystem statistics");
+    { ...sample, used_percent: diskUsagePercent(sample) }, sample.timestamp, now, "Filesystem statistics");
   store.saveHypothesis(incident, aboveThreshold ? "Filesystem usage reached the configured threshold" :
     "Filesystem usage is below the configured threshold", "supported", now, [[usage, "supports"]]);
 

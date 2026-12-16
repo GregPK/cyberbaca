@@ -1,0 +1,15 @@
+route:
+  receiver: cyberbaca
+  group_by: [alertname, resource]
+  group_wait: 0s
+  group_interval: 1m
+  repeat_interval: 30m
+
+receivers:
+  - name: cyberbaca
+    webhook_configs:
+      - url: http://alert-receiver:7642/alerts/alertmanager
+        send_resolved: false
+        http_config:
+          authorization:
+            credentials_file: /run/secrets/alert-token

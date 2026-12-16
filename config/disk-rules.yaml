@@ -1,0 +1,6 @@
+groups:
+  - name: disk
+    rules:
+      - alert: DiskPressure
+        expr: cyberbaca_disk_used_percent >= on(resource, instance, job) cyberbaca_disk_threshold_percent
+        for: 1m

@@ -147,6 +147,8 @@ Route the disk alert to this receiver from Alertmanager on the same Docker netwo
 
 On Dockge, a disposable Alertmanager v0.35.1 instance sent two authenticated webhooks for one drill alert. The receiver opened one incident and linked one alert event. The worker diagnosed disk pressure, and a fresh sample resolved the incident after the threshold was restored. The trial sender was removed after the drill.
 
+The `prometheus` Compose profile runs Prometheus and Alertmanager on the same Docker network. Create a separate `.alert-secrets/metrics` token for the scrape and set `SRE_DISK_METRICS_TOKEN_PATH=./.alert-secrets/metrics` and `SRE_METRICS_TOKEN_FILE=/run/secrets/metrics-token`. Prometheus reads the current filesystem usage and configurable threshold every 15 seconds. The disk rule waits one minute above the threshold before sending an alert. Set `alertOnly` in the disk config when Prometheus should open incidents and Cyberbaca should collect evidence and confirm recovery.
+
 ## How this fits the harness
 
 HTTP probes and the container-state collector are adapters. They can add resources and need not define their own investigation loop. The worker claims a persisted job, collects typed observations, and writes hypotheses and evidence only while its lease is valid. The fixture and monitored services share incident records, scheduler leases, evidence storage, and the dashboard export.
