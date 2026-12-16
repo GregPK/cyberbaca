@@ -145,6 +145,8 @@ receivers:
 
 Route the disk alert to this receiver from Alertmanager on the same Docker network. The receiver accepts authenticated JSON notifications on that route. [Alertmanager webhook configuration](https://prometheus.io/docs/alerting/latest/configuration/)
 
+On Dockge, a disposable Alertmanager v0.35.1 instance sent two authenticated webhooks for one drill alert. The receiver opened one incident and linked one alert event. The worker diagnosed disk pressure, and a fresh sample resolved the incident after the threshold was restored. The trial sender was removed after the drill.
+
 ## How this fits the harness
 
 HTTP probes and the container-state collector are adapters. They can add resources and need not define their own investigation loop. The worker claims a persisted job, collects typed observations, and writes hypotheses and evidence only while its lease is valid. The fixture and monitored services share incident records, scheduler leases, evidence storage, and the dashboard export.
