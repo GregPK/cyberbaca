@@ -118,6 +118,8 @@ The worker records the usage at the alert and compares it with the most recent c
 
 On Dockge, set `SRE_DISK_CONFIG=/etc/cyberbaca/disk.json` in the Compose environment to sample alongside the HTTP checks. [The Dockge configuration](config/disk.json) reads the filesystem containing the existing read-only config mount. On this host, that is the same filesystem that holds Docker's data. The monitor reloads the resource, path, and threshold on each sample cycle.
 
+The Dockge drill lowered the configured threshold from 90% to 47% while usage was 52.7%. The incident recorded the usage reading and no change in used bytes over the preceding sample interval of about 30 seconds. Restoring 90% resolved the incident on the next sample. The drill recorded zero action attempts.
+
 ## How this fits the harness
 
 HTTP probes and the container-state collector are adapters. They can add resources and need not define their own investigation loop. The worker claims a persisted job, collects typed observations, and writes hypotheses and evidence only while its lease is valid. The fixture and monitored services share incident records, scheduler leases, evidence storage, and the dashboard export.
