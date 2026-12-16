@@ -34,6 +34,8 @@ The deployed worker uses the Pi service investigator for ntfy. Homepage uses the
 
 In the fallback drill, the ntfy monitor received HTTP 404 from a temporary probe path while the direct health endpoint returned HTTP 200. The worker recorded a model initialization failure and used the deterministic rules to conclude that the upstream was healthy. It recorded one evidence citation, zero action attempts, and a diagnosis about one second after the incident opened. With the original probe restored, three successful checks resolved the incident.
 
+After the Dockge worker signed in, the live drill used the same temporary path. Pi chose the direct check and cited its HTTP 200 response to conclude that the upstream was healthy. The worker recorded the diagnosis 6.85 seconds after opening the incident, with two model calls, one diagnostic, zero fallbacks, and zero action attempts. With the original probe restored, three successful checks resolved the incident. The ntfy health endpoint was still healthy at the end of the drill.
+
 ## Deferred experiment
 
 Continue using OpenAI through Pi for model-led investigations. Revisit a small local decision tree as a fixed-choice investigator for typed observations. Give it the same available checks and conclusions as Pi, including the option to leave the cause inconclusive. Keep evidence validation in the harness.
