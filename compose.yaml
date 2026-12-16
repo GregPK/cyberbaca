@@ -90,6 +90,36 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
 
+  alert-receiver:
+    profiles: [alerts]
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      target: worker
+    command: ["node", "src/cli.ts", "alert", "serve"]
+    environment:
+      SRE_DB: /state/runtime.sqlite
+      SRE_DISK_CONFIG: ${SRE_DISK_CONFIG:-}
+      SRE_ALERT_TOKEN_FILE: /run/secrets/alert-token
+    volumes:
+      - state:/state
+      - ./config:/etc/cyberbaca:ro
+      - type: bind
+        source: ./.alert-secrets/token
+        target: /run/secrets/alert-token
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:7642/ready').then(r=>{if(r.status!==204)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
 volumes:
   state:
   pi_auth:

@@ -2,3 +2,4 @@ node_modules/
 .sre/
 .homepage-telemetry/
 .monitor-telemetry/
+.alert-secrets/

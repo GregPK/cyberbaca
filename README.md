@@ -130,6 +130,21 @@ Set `alertOnly` to `true` in the disk config when an external alert source shoul
 
 The Dockge alert drill sent the same notification twice while the worker was stopped. Both deliveries identified the same incident and left one investigation job queued. After restart, the worker took a fresh reading of 52.8% and compared it with a reading about ten and a half minutes earlier. Restoring the 90% threshold resolved the incident on the next healthy sample. Replaying the notification after recovery still returned the original incident.
 
+The optional Compose `alerts` profile runs the HTTP receiver on the stack's Docker network. Create `.alert-secrets/token` containing a random token readable by the container's `node` user, then start `alert-receiver` with that profile. Use the same token file on the Alertmanager side.
+
+```yaml
+receivers:
+  - name: cyberbaca
+    webhook_configs:
+      - url: http://alert-receiver:7642/alerts/alertmanager
+        send_resolved: false
+        http_config:
+          authorization:
+            credentials_file: /run/secrets/cyberbaca-token
+```
+
+Route the disk alert to this receiver from Alertmanager on the same Docker network. The receiver accepts authenticated JSON notifications on that route. [Alertmanager webhook configuration](https://prometheus.io/docs/alerting/latest/configuration/)
+
 ## How this fits the harness
 
 HTTP probes and the container-state collector are adapters. They can add resources and need not define their own investigation loop. The worker claims a persisted job, collects typed observations, and writes hypotheses and evidence only while its lease is valid. The fixture and monitored services share incident records, scheduler leases, evidence storage, and the dashboard export.

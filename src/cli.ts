@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { mkdirSync, chmodSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { homedir, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -22,6 +24,7 @@ const help = `Usage: npm run --silent sre -- <command> [options]
   monitor run [--once] | status [RESOURCE_ID]
   disk sample RESOURCE_ID --path DIRECTORY [--threshold PERCENT]
   alert ingest alertmanager (reads a notification from standard input)
+  alert serve (serves authenticated notifications on port 7642)
   incident trigger [--resource svc-app|svc-db] [--source manual] [--event-id ID] [--type unhealthy|unavailable]
   incident list | show ID | cancel ID
   action approve ID | reject ID
@@ -153,6 +156,23 @@ async function main() {
   const store = new Store(database);
   try {
     chmodSync(database, 0o600);
+    if (command === "alert" && subcommand === "serve") {
+      const diskConfig = process.env.SRE_DISK_CONFIG;
+      const tokenFile = process.env.SRE_ALERT_TOKEN_FILE;
+      if (!diskConfig || !tokenFile) throw new Error("Set SRE_DISK_CONFIG and SRE_ALERT_TOKEN_FILE");
+      await readDiskConfig(diskConfig);
+      const { createAlertWebhook } = await import("./alert-webhook.ts");
+      const server = createAlertWebhook(store, diskConfig, (await readFile(tokenFile, "utf8")).trim());
+      const stop = () => server.close();
+      process.once("SIGINT", stop);
+      process.once("SIGTERM", stop);
+      try { await once(server.listen(7642, "0.0.0.0"), "close"); }
+      finally {
+        process.removeListener("SIGINT", stop);
+        process.removeListener("SIGTERM", stop);
+      }
+      return;
+    }
     if (command === "alert") {
       if (subcommand !== "ingest" || id !== "alertmanager" || !process.env.SRE_DISK_CONFIG) {
         throw new Error("Use alert ingest alertmanager with SRE_DISK_CONFIG and a notification on standard input");
