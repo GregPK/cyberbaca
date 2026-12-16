@@ -145,6 +145,81 @@ function buildIndex(snapshot) {
   return { entries, tables, byKey, children };
 }
 
+const diagnosisLabels = {
+  container_stopped: "Container stopped",
+  running_upstream_failed: "Container running, direct endpoint failed",
+  upstream_healthy: "Direct endpoint healthy",
+  inconclusive: "Inconclusive"
+};
+const checkLabels = {
+  monitored_http: "Monitored HTTP check",
+  upstream_http: "Direct HTTP check",
+  container_state: "Container state"
+};
+
+function observationLabel(record) {
+  const result = record?.result;
+  if (Number.isInteger(result?.http_status)) return "HTTP " + result.http_status;
+  if (record?.source === "container_state" && result?.state_at_http_check) return humanize(result.state_at_http_check);
+  if (result?.signal || result?.outcome) return humanize(result.signal ?? result.outcome);
+  return "";
+}
+
+function investigationSummary(index, entry) {
+  if (entry?.table !== "incidents") return null;
+  const incident = entry.record;
+  const related = table => index.tables[table].filter(row => String(row.record.incident_id) === String(incident.id));
+  const audit = related("audit_events").map(row => row.record);
+  const diagnosis = audit.findLast(row => row.type === "service_diagnosed");
+  const fallback = audit.findLast(row => row.type === "service_model_fallback");
+  const incomplete = audit.findLast(row => ["service_investigation_incomplete", "service_investigation_skipped"].includes(row.type));
+  const modelDecision = audit.some(row => ["service_model_decision", "service_model_error"].includes(row.type));
+  const hypothesis = related("hypotheses").findLast(row => row.record.status === "supported");
+  const cause = diagnosis?.details?.cause;
+  const conclusion = Object.hasOwn(diagnosisLabels, cause) ? diagnosisLabels[cause] :
+    hypothesis?.title ?? (diagnosis && "Inconclusive");
+  let investigator;
+  if (fallback || diagnosis?.title === "Recorded read-only service hypotheses after model fallback") {
+    investigator = "Built-in rules (fallback)";
+  } else if (diagnosis?.title === "Recorded evidence-checked service conclusion" || modelDecision) {
+    investigator = "Pi";
+  } else if (diagnosis?.title === "Recorded read-only service hypotheses") {
+    investigator = "Built-in rules";
+  }
+
+  const evidence = related("evidence");
+  const evidenceById = new Map(evidence.map(row => [String(row.id), row]));
+  const links = Array.isArray(diagnosis?.details?.evidence) ? diagnosis.details.evidence :
+    (hypothesis ? (index.children.get(hypothesis.key) ?? []).filter(row =>
+      row.table === "hypothesis_evidence" && row.record.type === "supports"
+    ).map(row => row.record.evidence_id) : []);
+  const citations = [...new Set(links.map(String))].map(id => evidenceById.get(id)).filter(Boolean);
+  const observationsByCall = new Map(evidence.filter(row => validId(row.record.tool_call_id))
+    .map(row => [String(row.record.tool_call_id), row]));
+  const calls = related("tool_calls");
+  const checks = calls.map(row => {
+    const observation = observationsByCall.get(String(row.id));
+    const name = row.record.name ?? row.record.tool;
+    return { entry: observation ?? row, name: Object.hasOwn(checkLabels, name) ? checkLabels[name] : humanize(name ?? row.title),
+      result: observationLabel(observation?.record) || humanize(row.status) };
+  });
+  for (const observation of evidence) {
+    const { source, tool_call_id } = observation.record;
+    if (!Object.hasOwn(checkLabels, source) || calls.some(call => String(call.id) === String(tool_call_id))) continue;
+    checks.push({ entry: observation, name: checkLabels[source], result: observationLabel(observation.record) });
+  }
+
+  const opened = new Date(incident.opened_at ?? "").getTime();
+  const diagnosed = new Date(diagnosis?.timestamp ?? hypothesis?.record.updated_at ?? "").getTime();
+  const elapsed = diagnosed - opened;
+  const attempts = related("budget_ledger").find(row => row.record.type === "model_calls")?.record.used;
+  return {
+    investigator, conclusion, citations, checks, fallback: fallback?.title, incomplete: incomplete?.title,
+    elapsed: Number.isFinite(elapsed) && elapsed >= 0 ? (elapsed / 1000).toFixed(2) + " s" : null,
+    modelAttempts: Number.isFinite(attempts) ? attempts : investigator === "Built-in rules" ? 0 : null
+  };
+}
+
 function tone(state) {
   const key = String(state).toLowerCase();
   if (["resolved", "verified", "supported", "approved", "completed", "online", "satisfied"].includes(key)) return "good";
@@ -195,6 +270,7 @@ function startDashboard() {
 
       const index = computed(() => buildIndex(snapshot.value));
       const selected = computed(() => index.value.byKey.get(selection.value));
+      const investigation = computed(() => investigationSummary(index.value, selected.value));
       const searching = computed(() => query.value.trim() !== "");
       const totals = computed(() => ({
         active: snapshot.value.incidents.filter(row => !terminalStates.has(row.state)).length,
@@ -346,7 +422,7 @@ function startDashboard() {
       return {
         groups, definitions, states, snapshot, source, liveAvailable, liveEnabled, liveLoaded, liveStatus,
         error, activeTable, statusFilter,
-        query, selection, selected, searching, totals, visibleRows, childrenOf, referencesOf,
+        query, selection, selected, investigation, searching, totals, visibleRows, childrenOf, referencesOf, observationLabel,
         navigate, open, importFile, reset, useLive, download, humanize, tone, formatDate
       };
     }

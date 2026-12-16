@@ -99,6 +99,29 @@
               </div>
               <button class="close-button" aria-label="Close record details" @click="selection = null">×</button>
             </div>
+            <section v-if="investigation" class="investigation" aria-labelledby="investigation-title">
+              <h3 id="investigation-title">Investigation</h3>
+              <dl class="fields">
+                <dt>Conclusion</dt><dd>{{ investigation.conclusion || 'No conclusion recorded' }}</dd>
+                <dt>Investigator</dt><dd>{{ investigation.investigator || 'Unrecorded' }}</dd>
+                <template v-if="investigation.elapsed !== null"><dt>Time to diagnosis</dt><dd>{{ investigation.elapsed }}</dd></template>
+                <template v-if="investigation.modelAttempts !== null"><dt>Model attempts</dt><dd>{{ investigation.modelAttempts }}</dd></template>
+                <template v-if="investigation.fallback"><dt>Fallback reason</dt><dd>{{ investigation.fallback }}</dd></template>
+                <template v-if="investigation.incomplete"><dt>Investigation status</dt><dd>{{ investigation.incomplete }}</dd></template>
+              </dl>
+              <h4 v-if="investigation.checks.length">Checks</h4>
+              <ul v-if="investigation.checks.length" class="investigation-links">
+                <li v-for="check in investigation.checks" :key="check.entry.key">
+                  <button class="reference" @click="open(check.entry)">{{ check.name }}<span v-if="check.result"> · {{ check.result }}</span></button>
+                </li>
+              </ul>
+              <h4 v-if="investigation.citations.length">Cited evidence</h4>
+              <ul v-if="investigation.citations.length" class="investigation-links">
+                <li v-for="citation in investigation.citations" :key="citation.key">
+                  <button class="reference" @click="open(citation)">{{ citation.title }}<span v-if="observationLabel(citation.record)"> · {{ observationLabel(citation.record) }}</span></button>
+                </li>
+              </ul>
+            </section>
             <record-details :key="selected.key" :entry="selected" :children-of="childrenOf" :references-of="referencesOf" @open="open"></record-details>
           </aside>
         </div>

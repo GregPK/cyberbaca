@@ -173,6 +173,10 @@ code { color: var(--muted); font: .78rem ui-monospace, SFMono-Regular, Consolas,
 .inspector-header h2 { margin-block: .2rem .55rem; }
 .close-button { flex: 0 0 auto; width: 1.9rem; height: 1.9rem; border: 1px solid var(--line); border-radius: .35rem; background: #fff; color: var(--muted); font-size: 1.15rem; line-height: 1; }
 .close-button:hover { background: #edf2fb; }
+.investigation { padding: .8rem 1rem; border-bottom: 1px solid var(--line); background: #f7f9fd; }
+.investigation h3 { margin: 0 0 .5rem; font-size: .88rem; }
+.investigation h4 { margin: .7rem 0 .3rem; font-size: .76rem; color: var(--muted); }
+.investigation-links { display: flex; flex-wrap: wrap; gap: .3rem; margin: 0; padding: 0; list-style: none; }
 .record-details { padding: .8rem 1rem 1rem; }
 .fields { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: .36rem .7rem; margin: 0; font-size: .8rem; }
 .fields dt { color: var(--muted); overflow-wrap: anywhere; }
