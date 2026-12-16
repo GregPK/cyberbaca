@@ -149,18 +149,24 @@ const diagnosisLabels = {
   container_stopped: "Container stopped",
   running_upstream_failed: "Container running, direct endpoint failed",
   upstream_healthy: "Direct endpoint healthy",
+  disk_pressure: "Filesystem usage reached the threshold",
   inconclusive: "Inconclusive"
 };
 const checkLabels = {
   monitored_http: "Monitored HTTP check",
   upstream_http: "Direct HTTP check",
-  container_state: "Container state"
+  container_state: "Container state",
+  disk_usage: "Filesystem usage",
+  disk_growth: "Recent filesystem usage change"
 };
 
 function observationLabel(record) {
   const result = record?.result;
   if (Number.isInteger(result?.http_status)) return "HTTP " + result.http_status;
   if (record?.source === "container_state" && result?.state_at_http_check) return humanize(result.state_at_http_check);
+  if (Number.isFinite(result?.used_percent)) return result.used_percent.toFixed(1) + "% used";
+  if (record?.source === "disk_growth") return Number.isFinite(result?.used_bytes_change) ?
+    new Intl.NumberFormat().format(result.used_bytes_change) + " bytes change" : "Inconclusive";
   if (result?.signal || result?.outcome) return humanize(result.signal ?? result.outcome);
   return "";
 }
@@ -170,9 +176,10 @@ function investigationSummary(index, entry) {
   const incident = entry.record;
   const related = table => index.tables[table].filter(row => String(row.record.incident_id) === String(incident.id));
   const audit = related("audit_events").map(row => row.record);
-  const diagnosis = audit.findLast(row => row.type === "service_diagnosed");
+  const diagnosis = audit.findLast(row => ["service_diagnosed", "disk_diagnosed"].includes(row.type));
   const fallback = audit.findLast(row => row.type === "service_model_fallback");
-  const incomplete = audit.findLast(row => ["service_investigation_incomplete", "service_investigation_skipped"].includes(row.type));
+  const incomplete = audit.findLast(row => ["service_investigation_incomplete", "service_investigation_skipped",
+    "disk_investigation_incomplete"].includes(row.type));
   const modelDecision = audit.some(row => ["service_model_decision", "service_model_error"].includes(row.type));
   const hypothesis = related("hypotheses").findLast(row => row.record.status === "supported");
   const cause = diagnosis?.details?.cause;
@@ -183,7 +190,7 @@ function investigationSummary(index, entry) {
     investigator = "Built-in rules (fallback)";
   } else if (diagnosis?.title === "Recorded evidence-checked service conclusion" || modelDecision) {
     investigator = "Pi";
-  } else if (diagnosis?.title === "Recorded read-only service hypotheses") {
+  } else if (diagnosis?.title === "Recorded read-only service hypotheses" || diagnosis?.type === "disk_diagnosed") {
     investigator = "Built-in rules";
   }
 

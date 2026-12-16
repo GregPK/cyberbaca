@@ -102,6 +102,18 @@ The Dockge stack uses one `cyberbaca-container-state.timer` for all configured D
 ssh docker.dom 'cd /opt/stacks/cyberbaca && docker compose exec -T monitor node src/cli.ts monitor status svc-homepage'
 ```
 
+### Investigate disk pressure
+
+Take a filesystem sample on the machine that can see the target filesystem. Use a stable resource ID starting with `disk-`, a path on that filesystem, and a threshold percentage. Run the sampler periodically to build a history. The sampler opens an incident when usage reaches the threshold and resolves it when a later sample is below the configured threshold.
+
+```sh
+export SRE_DB=.sre/disk-pilot.sqlite
+npm run --silent sre -- disk sample disk-data --path /var --threshold 90
+npm run --silent sre -- run --once
+```
+
+The worker records the usage at the alert and compares it with the most recent comparable sample from the previous hour. Missing history, a different device, or a capacity change leaves growth inconclusive. The investigation uses filesystem statistics and the existing job and evidence records.
+
 ## How this fits the harness
 
 HTTP probes and the container-state collector are adapters. They can add resources and need not define their own investigation loop. The worker claims a persisted job, collects typed observations, and writes hypotheses and evidence only while its lease is valid. The fixture and monitored services share incident records, scheduler leases, evidence storage, and the dashboard export.

@@ -6,6 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { ModelRequestFailure, scripted } from "./domain.ts";
+import { sampleDisk } from "./disk-pressure.ts";
 import { FixtureClient } from "./fixture-client.ts";
 import { ServiceMonitor, monitorIntervalMs, monitorStatus } from "./monitor.ts";
 import { monitorConfigReader } from "./monitor-config.ts";
@@ -18,6 +19,7 @@ const help = `Usage: npm run --silent sre -- <command> [options]
   run [--once] [--model scripted|pi] [--service-model deterministic|pi]
       [--service-resource ID ...]
   monitor run [--once] | status [RESOURCE_ID]
+  disk sample RESOURCE_ID --path DIRECTORY [--threshold PERCENT]
   incident trigger [--resource svc-app|svc-db] [--source manual] [--event-id ID] [--type unhealthy|unavailable]
   incident list | show ID | cancel ID
   action approve ID | reject ID
@@ -66,7 +68,8 @@ async function main() {
       type: { type: "string", default: "unhealthy" }, help: { type: "boolean", short: "h" },
       variant: { type: "string", default: "all" }, scenario: { type: "string" },
       interruption: { type: "string", default: "none" }, snapshot: { type: "string" },
-      incident: { type: "string" }, shadow: { type: "boolean" }, trials: { type: "string" }
+      incident: { type: "string" }, shadow: { type: "boolean" }, trials: { type: "string" },
+      path: { type: "string" }, threshold: { type: "string", default: "90" }
     },
     allowPositionals: true
   });
@@ -148,6 +151,11 @@ async function main() {
   const store = new Store(database);
   try {
     chmodSync(database, 0o600);
+    if (command === "disk") {
+      if (subcommand !== "sample" || !id || !values.path) throw new Error("Use disk sample RESOURCE_ID --path DIRECTORY");
+      print(await sampleDisk(store, id, values.path, Number(values.threshold)));
+      return;
+    }
     const readMonitorTargets = monitorConfigReader(resolve(process.env.SRE_MONITOR_CONFIG ?? "config/monitors.json"));
     if (command === "monitor") {
       if (subcommand === "status") {

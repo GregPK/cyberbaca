@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { diagnoseDiskPressure } from "./disk-pressure.ts";
 import { hypothesisFeedback, ModelRequestFailure, parseDecision, supports, toolSignals } from "./domain.ts";
 import type { Cause, Decision, Fixture, Observation, Reasoner, Tool, Verification } from "./domain.ts";
 import { Store } from "./store.ts";
@@ -133,6 +134,11 @@ export class Runtime {
     switch (job.continuation) {
       case "investigate": await this.investigate(job); break;
       case "inspect_http_service": await this.investigateService(job); break;
+      case "inspect_disk_pressure": this.owned(job, now => {
+        if (this.incident(job.incident_id).state === "OPEN") this.transition(job.incident_id, "INVESTIGATING", null, now);
+        diagnoseDiskPressure(this.store, job.incident_id, now);
+        this.complete(job);
+      }); break;
       case "approval": this.checkApproval(job); break;
       case "dispatch": await this.dispatch(job); break;
       case "verify": await this.verify(job); break;

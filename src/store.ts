@@ -23,14 +23,16 @@ export class Store {
     this.db.exec("PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON");
     this.transaction(() => {
       const current = this.get<{ user_version: number }>("PRAGMA user_version")!.user_version;
+      if (current < 0 || current > 3) throw new Error("Unsupported SQLite schema version");
       if (current === 0) {
         this.db.exec(readFileSync(new URL("./schema.sql", import.meta.url), "utf8"));
       }
       if (current === 0 || current === 1) {
         this.db.exec(readFileSync(new URL("./monitor-schema.sql", import.meta.url), "utf8"));
-        this.db.exec("PRAGMA user_version=2");
-      } else if (current !== 2) {
-        throw new Error("Unsupported SQLite schema version");
+      }
+      if (current < 3) {
+        this.db.exec(readFileSync(new URL("./disk-schema.sql", import.meta.url), "utf8"));
+        this.db.exec("PRAGMA user_version=3");
       }
     });
   }
