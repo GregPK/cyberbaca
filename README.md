@@ -50,6 +50,8 @@ Use the incident ID from `incident trigger` and the action ID from `incident sho
 
 Select `restart_without_recovery` on the same injection route to demonstrate a restart that repairs the database and leaves the application unhealthy. Use a fresh incident database for that trial. To stop the Compose fixture, run `docker compose -f fixtures/compose/compose.yaml down`.
 
+The [Dockge recovery report](evaluation/dockge-recovery.md) records the approval, process interruption, and verification checks from the disposable fixture drills.
+
 ### Pi
 
 Install the pinned packages with `npm ci`. OpenAI is the default Pi provider, with `gpt-5.4-mini` as the default model. Supply `OPENAI_API_KEY` in the shell that runs the evaluation. The evaluation uses a local fixture and leaves the deployed worker in scripted mode. Set `SRE_PI_PROVIDER=anthropic` and `SRE_PI_MODEL` to select an Anthropic model, and supply its API key. Add `--model pi` to `run` for live model decisions.
