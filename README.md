@@ -2,6 +2,17 @@
 
 Cyberbaca is a TypeScript harness for incident response. It turns a failed health check or an incoming alert into an investigation with a durable record of what the worker observed, what it concluded, and what happened next. A replacement worker can resume an investigation from SQLite after a crash.
 
+## Getting started
+
+Use Node.js 24 or newer. From the repository root, install dependencies and run the test suite:
+
+```sh
+npm ci
+npm test
+```
+
+Run an offline evaluation with `npm run --silent sre -- eval`. To walk through a fixture outage, approved restart, and worker recovery, follow the [runnable demo](DEMO.md). For deployment and service configuration, see [USAGE.md](USAGE.md).
+
 ## What it does
 
 - **Investigates with evidence.** The worker collects typed observations from HTTP probes and container state. Built-in rules or Pi can guide an investigation. The runtime validates conclusions against the evidence it recorded.
