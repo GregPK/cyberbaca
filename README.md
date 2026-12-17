@@ -120,6 +120,10 @@ On Dockge, set `SRE_DISK_CONFIG=/etc/cyberbaca/disk.json` in the Compose environ
 
 The Dockge drill lowered the configured threshold from 90% to 47% while usage was 52.7%. The incident recorded the usage reading and no change in used bytes over the preceding sample interval of about 30 seconds. Restoring 90% resolved the incident on the next sample. The drill recorded zero action attempts.
 
+### Choose the source of disk alerts
+
+The operator chooses where to manage alert rules, routing, and notifications. Use the built-in disk sampler for a standalone deployment, or use Cyberbaca's alert receiver with an existing monitoring setup. Cyberbaca owns the investigation after intake and uses its own samples to confirm the diagnosis and recovery.
+
 An operator or existing receiver can send an Alertmanager version 4 notification to the same worker database through the CLI. Set the firing alert's `alertname` label to `DiskPressure` and its `resource` label to the resource configured in `SRE_DISK_CONFIG`. The adapter uses the fingerprint and start time to deduplicate delivery. The worker takes a fresh filesystem reading and compares it with the oldest comparable sample in the previous hour.
 
 ```sh
@@ -147,9 +151,11 @@ Route the disk alert to this receiver from Alertmanager on the same Docker netwo
 
 On Dockge, a disposable Alertmanager v0.35.1 instance sent two authenticated webhooks for one drill alert. The receiver opened one incident and linked one alert event. The worker diagnosed disk pressure, and a fresh sample resolved the incident after the threshold was restored. The trial sender was removed after the drill.
 
-The `prometheus` Compose profile runs Prometheus and Alertmanager on the same Docker network. Create a separate `.alert-secrets/metrics` token for the scrape and set `SRE_DISK_METRICS_TOKEN_PATH=./.alert-secrets/metrics` and `SRE_METRICS_TOKEN_FILE=/run/secrets/metrics-token`. Prometheus reads the current filesystem usage and configurable threshold every 15 seconds. The disk rule waits one minute above the threshold before sending an alert. Set `alertOnly` in the disk config when Prometheus should open incidents and Cyberbaca should collect evidence and confirm recovery.
+The opt-in `prometheus` Compose profile provides a reference deployment of Prometheus and Alertmanager on the same Docker network. Operators with an existing Alertmanager can enable just the `alerts` profile and configure their existing sender. To try the reference deployment, create a separate `.alert-secrets/metrics` token for the scrape and set `SRE_DISK_METRICS_TOKEN_PATH=./.alert-secrets/metrics` and `SRE_METRICS_TOKEN_FILE=/run/secrets/metrics-token`. Prometheus reads the current filesystem usage and configurable threshold every 15 seconds. The disk rule waits one minute above the threshold before sending an alert.
 
 On Dockge, the live rule fired at a temporary 48% threshold with usage at 53.0%. The notification from Alertmanager opened one incident, and the worker cited a fresh filesystem reading. Restoring 90% cleared the Prometheus alert and resolved the Cyberbaca incident. The Dockge disk pilot now uses `alertOnly` with the 90% threshold.
+
+TODO for a later release. Add guided setup for selecting the alert source and verifying an existing sender's connection.
 
 ## How this fits the harness
 
