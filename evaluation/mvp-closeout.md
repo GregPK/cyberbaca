@@ -6,7 +6,7 @@ The MVP acceptance checks cover the fixture lifecycle, read-only investigation, 
 
 The verification started from a clean checkout of `ecbe77e`. All 45 automated tests passed before installing npm dependencies, with model and fixture credentials unset. The offline CLI runs passed 15 diagnosis trials, 24 matched recovery trials, and 30 interruption trials.
 
-The [documented Docker Compose demo](../README.md#isolated-http-fixture) started healthy, then opened one incident after the same alert was submitted twice. The fixture recorded zero restarts before approval. After approval, the worker dispatched one restart and entered verification. The worker was killed during the wait. Its replacement reused the SQLite state and resolved the incident after sustained healthy probes. The journal recorded 31 verification samples, four scripted decisions across both worker processes, and one fixture restart. The [Dockge recovery drills](dockge-recovery.md) also tested a worker stop after the broker accepted a restart and before the worker recorded the receipt.
+The [documented Docker Compose demo](../DEMO.md#isolated-http-fixture) started healthy, then opened one incident after the same alert was submitted twice. The fixture recorded zero restarts before approval. After approval, the worker dispatched one restart and entered verification. The worker was killed during the wait. Its replacement reused the SQLite state and resolved the incident after sustained healthy probes. The journal recorded 31 verification samples, four scripted decisions across both worker processes, and one fixture restart. The [Dockge recovery drills](dockge-recovery.md) also tested a worker stop after the broker accepted a restart and before the worker recorded the receipt.
 
 The second demo used the local HTTP fixture and a fresh incident database. One approved restart restored the database while the original application health check continued to return HTTP 503. At the verification deadline the runtime escalated the incident and recorded the action as failed.
 
@@ -16,7 +16,7 @@ After installing the pinned packages, a fresh OpenAI `gpt-6.1-sol` run diagnosed
 
 | Criterion | Evidence |
 |---|---|
-| Start the fixture and run tests without model credentials | The [README](../README.md#isolated-http-fixture) documents Docker Compose and local Node.js startup. The [offline test command](../README.md#offline-evaluation) needs no credentials. |
+| Start the fixture and run tests without model credentials | The [README](../DEMO.md#isolated-http-fixture) documents Docker Compose and local Node.js startup. The [offline test command](../USAGE.md#offline-evaluation) needs no credentials. |
 | Store an alert and deduplicate its delivery | The CLI demo replayed the same event ID and kept one incident. The [webhook test](../tests/alert-webhook.test.ts) checks duplicate Alertmanager delivery. |
 | Check five reproducible faults against ground truth | The [offline traces](offline-results.json) cover database outage, crash loop, bad credentials, DNS failure, and bad health check. |
 | Complete a real model investigation with typed tools | The [live interruption traces](interruption-feedback-live.json) and [matched recovery traces](matched-recovery-live.json) include completed OpenAI investigations. |
@@ -29,7 +29,7 @@ After installing the pinned packages, a fresh OpenAI `gpt-6.1-sol` run diagnosed
 | Prevent unauthorized writes | The [HTTP fixture tests](../tests/fixture-client.test.ts) cover instruction-bearing logs. The [runtime tests](../tests/runtime.test.ts) cover forbidden proposals and conflicting writes. |
 | Enforce budgets and mutation control outside the model | The [runtime tests](../tests/runtime.test.ts) exercise the budget and the disabled mutation setting. |
 | Produce comparable traces and measured reports | The [interruption report](interruption-report.md) and [matched recovery report](matched-recovery.md) record methodology, results, and sample limits. |
-| Document setup, demo, safety, and limitations | The [README](../README.md) covers fixture setup, the Dockge pilot, and action policy. |
+| Document setup, demo, safety, and limitations | The [demo](../DEMO.md) covers fixture setup and the [usage guide](../USAGE.md) covers the Dockge pilot and action policy. |
 
 ## Scope after closeout
 
