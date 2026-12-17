@@ -451,22 +451,22 @@ Use the measurements to determine if performance improves. If policy prevents a 
 
 ## 16. MVP acceptance criteria
 
-These criteria apply to a future implementation.
+The MVP passed these criteria. See the [MVP closeout](evaluation/mvp-closeout.md) for the verification results.
 
-- [ ] One documented command starts the isolated fixture. A second command runs the automated tests without real credentials or paid model calls.
-- [ ] An alert creates a stored incident. Duplicate delivery creates no additional incident.
-- [ ] Five reproducible diagnostic scenarios have independent checks against the actual faults.
-- [ ] A real model completes at least one investigation with typed tools.
-- [ ] Hypotheses refer to recorded evidence. Only evidence can support a verified claim.
-- [ ] The service executes at least one permitted fixture action. Independent probes verify recovery.
-- [ ] A successful tool result alone cannot close an incident.
-- [ ] If the worker stops during a wait, the service resumes the correct continuation after restart. It uses no continuous model polling.
-- [ ] The service reconciles or escalates an uncertain action result before any retry.
-- [ ] A denied, expired, or changed approval cannot authorize an action.
-- [ ] Tests cover forbidden actions, malicious instructions in logs, and conflicting writes. The tests cause no unauthorized side effects.
-- [ ] Code outside the model enforces budgets and the global control that disables actions.
-- [ ] Baseline and enhanced runs produce comparable traces and evaluation reports. The reports base improvement claims on measured results.
-- [ ] The README describes setup, the safety model, a reproducible demo, and known limitations.
+- [x] One documented command starts the isolated fixture. A second command runs the automated tests without real credentials or paid model calls.
+- [x] An alert creates a stored incident. Duplicate delivery creates no additional incident.
+- [x] Five reproducible diagnostic scenarios have independent checks against the actual faults.
+- [x] A real model completes at least one investigation with typed tools.
+- [x] Hypotheses refer to recorded evidence. Only evidence can support a verified claim.
+- [x] The service executes at least one permitted fixture action. Independent probes verify recovery.
+- [x] A successful tool result alone cannot close an incident.
+- [x] If the worker stops during a wait, the service resumes the correct continuation after restart. It uses no continuous model polling.
+- [x] The service reconciles or escalates an uncertain action result before any retry.
+- [x] A denied, expired, or changed approval cannot authorize an action.
+- [x] Tests cover forbidden actions, malicious instructions in logs, and conflicting writes. The tests cause no unauthorized side effects.
+- [x] Code outside the model enforces budgets and the global control that disables actions.
+- [x] Baseline and enhanced runs produce comparable traces and evaluation reports. The reports base improvement claims on measured results.
+- [x] The README describes setup, the safety model, a reproducible demo, and known limitations.
 
 ## 17. Demo procedure
 

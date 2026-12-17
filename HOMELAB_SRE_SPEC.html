@@ -966,44 +966,45 @@ sre-agent eval --scenario dependency-down --variant enhanced</code></pre>
       </ul>
       <h2 id="16-mvp-acceptance-criteria">16. MVP acceptance
       criteria</h2>
-      <p>These criteria apply to a future implementation.</p>
+      <p>The MVP passed these criteria. See the <a href="evaluation/mvp-closeout.md">MVP closeout</a>
+      for the verification results.</p>
       <ul class="task-list">
-      <li><label><input type="checkbox" />One documented command starts
+      <li><label><input type="checkbox" checked="checked" disabled="disabled" />One documented command starts
       the isolated fixture. A second command runs the automated tests
       without real credentials or paid model calls.</label></li>
-      <li><label><input type="checkbox" />An alert creates a stored
+      <li><label><input type="checkbox" checked="checked" disabled="disabled" />An alert creates a stored
       incident. Duplicate delivery creates no additional
       incident.</label></li>
-      <li><label><input type="checkbox" />Five reproducible diagnostic
+      <li><label><input type="checkbox" checked="checked" disabled="disabled" />Five reproducible diagnostic
       scenarios have independent checks against the actual
       faults.</label></li>
-      <li><label><input type="checkbox" />A real model completes at
+      <li><label><input type="checkbox" checked="checked" disabled="disabled" />A real model completes at
       least one investigation with typed tools.</label></li>
-      <li><label><input type="checkbox" />Hypotheses refer to recorded
+      <li><label><input type="checkbox" checked="checked" disabled="disabled" />Hypotheses refer to recorded
       evidence. Only evidence can support a verified claim.</label></li>
-      <li><label><input type="checkbox" />The service executes at least
+      <li><label><input type="checkbox" checked="checked" disabled="disabled" />The service executes at least
       one permitted fixture action. Independent probes verify
       recovery.</label></li>
-      <li><label><input type="checkbox" />A successful tool result alone
+      <li><label><input type="checkbox" checked="checked" disabled="disabled" />A successful tool result alone
       cannot close an incident.</label></li>
-      <li><label><input type="checkbox" />If the worker stops during a
+      <li><label><input type="checkbox" checked="checked" disabled="disabled" />If the worker stops during a
       wait, the service resumes the correct continuation after restart.
       It uses no continuous model polling.</label></li>
-      <li><label><input type="checkbox" />The service reconciles or
+      <li><label><input type="checkbox" checked="checked" disabled="disabled" />The service reconciles or
       escalates an uncertain action result before any
       retry.</label></li>
-      <li><label><input type="checkbox" />A denied, expired, or changed
+      <li><label><input type="checkbox" checked="checked" disabled="disabled" />A denied, expired, or changed
       approval cannot authorize an action.</label></li>
-      <li><label><input type="checkbox" />Tests cover forbidden actions,
+      <li><label><input type="checkbox" checked="checked" disabled="disabled" />Tests cover forbidden actions,
       malicious instructions in logs, and conflicting writes. The tests
       cause no unauthorized side effects.</label></li>
-      <li><label><input type="checkbox" />Code outside the model
+      <li><label><input type="checkbox" checked="checked" disabled="disabled" />Code outside the model
       enforces budgets and the global control that disables
       actions.</label></li>
-      <li><label><input type="checkbox" />Baseline and enhanced runs
+      <li><label><input type="checkbox" checked="checked" disabled="disabled" />Baseline and enhanced runs
       produce comparable traces and evaluation reports. The reports base
       improvement claims on measured results.</label></li>
-      <li><label><input type="checkbox" />The README describes setup,
+      <li><label><input type="checkbox" checked="checked" disabled="disabled" />The README describes setup,
       the safety model, a reproducible demo, and known
       limitations.</label></li>
       </ul>

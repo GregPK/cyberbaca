@@ -1,6 +1,6 @@
 # Cyberbaca
 
-Cyberbaca implements the first end-to-end workflow in the [Homelab SRE specification](HOMELAB_SRE_SPEC.md). It can investigate fixture alerts, request approval for a fixture database restart, and verify recovery across worker restarts. The [records dashboard](dashboard/index.html) displays live records and saved snapshots.
+Cyberbaca is a durable SRE harness for investigating alerts, recording evidence, and resuming work after interruptions. Its isolated fixture exercises approval, database restart, and independent verification. Its read-only Dockge pilot monitors configured services and accepts disk alerts from Alertmanager. The [records dashboard](dashboard/index.html) displays live records and saved snapshots. See the [MVP closeout](evaluation/mvp-closeout.md) for the acceptance results.
 
 ## Offline evaluation
 
@@ -37,9 +37,10 @@ curl -fsS -X POST -H "Authorization: Bearer $SRE_EVAL_TOKEN" \
   'http://127.0.0.1:7640/evaluate/scenario?name=dependency_down'
 ```
 
-Run the operator commands. Set `SRE_DB` to a fresh local path for each demo. The injected-fault credential is unnecessary for the worker. Use an operator shell that has only the broker token.
+Run the operator commands in a shell with the broker token. Keep the evaluator token in the fixture and injection shell. Use a fresh local database for each demo.
 
 ```sh
+export SRE_DB="$(mktemp -d)/demo.sqlite"
 npm run --silent sre -- incident trigger --event-id demo-alert-1
 npm run --silent sre -- run --once
 npm run --silent sre -- incident show INCIDENT_ID
@@ -49,7 +50,7 @@ npm run --silent sre -- action approve ACTION_ID
 npm run --silent sre -- run --once
 ```
 
-Use the incident ID from `incident trigger` and the action ID from `incident show`. Each `run --once` processes due work and exits. After the final command, the journal contains a pending verification window. Run `npm run --silent sre -- run` to resume sampling. For the demo, stop that worker during the wait and start it again. The incident resolves after 30 seconds of continuous successful probes. A gap of more than two seconds resets the continuity count. The probe window must complete within 120 seconds of dispatch.
+Use the incident ID from `incident trigger` and the action ID from `incident show`. Each `run --once` processes due work and exits. After the final command, `incident show` reports `VERIFYING` and a waiting verification window. Run `npm run --silent sre -- run` to resume sampling. Stop the worker during the wait, then start it again with the same `SRE_DB` and fixture. The incident resolves after 30 seconds of continuous successful probes. A gap of more than two seconds resets the continuity count. The probe window must complete within 120 seconds of dispatch.
 
 `action review` shows the proposed target and contract, related evidence, approval expiry, current probes, and dispatch blockers. The review uses read-only probes and leaves the approval pending. The worker reevaluates policy and current probes at dispatch.
 
@@ -59,7 +60,7 @@ The [Dockge recovery report](evaluation/dockge-recovery.md) records the approval
 
 ### Pi
 
-Install the pinned packages with `npm ci`. OpenAI is the default Pi provider, with `gpt-5.4-mini` as the default model. Supply `OPENAI_API_KEY` in the shell that runs the evaluation. The evaluation uses a local fixture and leaves the deployed worker in scripted mode. Set `SRE_PI_PROVIDER=anthropic` and `SRE_PI_MODEL` to select an Anthropic model, and supply its API key. Add `--model pi` to `run` for live model decisions.
+Install the pinned packages with `npm ci`. OpenAI is the default Pi provider, with `gpt-5.4-mini` as the default model for API key auth. Supply `OPENAI_API_KEY` in the shell that runs the evaluation. Set `SRE_PI_PROVIDER=anthropic` and `SRE_PI_MODEL` to select an Anthropic model, and supply its API key. Add `--model pi` to `run` for live fixture decisions.
 
 Use `npm run --silent sre -- eval --model pi --scenario dependency_down` for a matched live diagnostic comparison. All three variants get the same read-only diagnostics and model. The Pi agent core drives the baseline loop. Pi AI provides one decision at a time for the structured and enhanced variants. The operational trials use scripted decisions to check the runtime separately.
 
@@ -242,6 +243,6 @@ The runtime stores alerts, evidence, approval bindings, job leases, and the acti
 
 The global mutation setting starts disabled. A worker checks the setting, current probes, evidence age, approval, hourly limit, and resource lock before it records dispatch intent. Model tools can request proposals and read fixed telemetry. They have no broker credentials or shell access. During crash recovery, the worker queries the broker receipt. It quarantines the lock and escalates if it cannot confirm dispatch. Quarantined resources require operator review before further actions.
 
-The first version uses manual alert ingestion and per-resource correlation. The fixture models crash loops, credential failures, DNS failures, and bad probes through controlled signals. It uses a local SQLite dependency for the restart and recovery cases. The scope of the evaluation comparison is read-only diagnosis. It measures the durable action workflow in separate trials. The runtime currently escalates denied, stale, and failed actions for operator follow-up.
+The MVP correlates events per resource. The fixture models crash loops, credential failures, DNS failures, and bad probes through controlled signals. Its restart contract applies to the fixture's SQLite dependency. The runtime escalates denied, stale, and failed actions for operator follow-up. The matched recovery evaluation runs each investigator through the same fixture action policy and verification checks.
 
-The scripted stack runs on Dockge. The live Pi evaluation requires a provider credential and is a separate check.
+The recorded Dockge pilot uses configurable HTTP and container diagnostics, with Pi selected for ntfy and deterministic investigation available for other services. The disk pilot accepts alerts from Alertmanager. Operators can use their existing alert infrastructure or enable the reference Compose profile. Recovery actions run only in the isolated fixture.
