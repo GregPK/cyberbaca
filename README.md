@@ -4,14 +4,9 @@ Cyberbaca is a TypeScript harness for incident response. It turns a failed healt
 
 ## Getting started
 
-Use Node.js 24 or newer. From the repository root, install dependencies and run the test suite:
+Open the dashboard from your checkout to explore a sample incident. Select an incident to see its evidence, actions, and recovery checks. [Sample dashboard](dashboard/index.html)
 
-```sh
-npm ci
-npm test
-```
-
-Run an offline evaluation with `npm run --silent sre -- eval`. To walk through a fixture outage, approved restart, and worker recovery, follow the [runnable demo](DEMO.md). For deployment and service configuration, see [USAGE.md](USAGE.md).
+To try the workflow yourself, use Node.js 24 or newer and follow the demo to inject a database outage and resume verification after stopping the worker. [Runnable demo](DEMO.md)
 
 ## What it does
 
@@ -87,6 +82,4 @@ stateDiagram-v2
 ## Explore the project
 
 - [Rendered specification](HOMELAB_SRE_SPEC.html)
-- Open the dashboard in a browser from your checkout to explore a [sample incident](dashboard/index.html).
-- [Runnable demo](DEMO.md)
 - [Deployment, configuration, and evaluation commands](USAGE.md)
