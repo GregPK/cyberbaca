@@ -27,6 +27,8 @@ docker compose -f fixtures/compose/compose.yaml up --build -d
 
 For a local process with no Docker, run `npm run fixture` instead. The fixture listens on loopback at port 7640. The dependency is a disposable SQLite database. The HTTP app, health probe, read-only diagnostics, and restart broker have separate routes. The restricted broker has one action. It cannot reach the Docker socket or the homelab.
 
+The fixture's application diagnostic reads a bounded structured log. It returns an application status and leaves free-text messages in the fixture log. An integration test writes an instruction-bearing message to the running HTTP fixture and checks that the worker records only the typed observation and rejects the proposed restart.
+
 With the fixture running, check its initial health and inject the database outage. The injection route and ground-truth route require the separate evaluator token.
 
 ```sh

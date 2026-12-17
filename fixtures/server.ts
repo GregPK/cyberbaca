@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import type { ServerResponse } from "node:http";
 import { timingSafeEqual } from "node:crypto";
+import { ApplicationLog } from "./application-log.ts";
 import { Lab, scenarios } from "./lab.ts";
 import type { Scenario } from "./lab.ts";
 import { tools } from "../src/domain.ts";
@@ -24,6 +25,7 @@ function json(response: ServerResponse, status: number, body: unknown) {
 }
 
 const lab = new Lab();
+const applicationLog = new ApplicationLog();
 const server = createServer(async (request, response) => {
   try {
     const url = new URL(request.url ?? "/", "http://localhost");
@@ -33,6 +35,7 @@ const server = createServer(async (request, response) => {
     if (method === "GET" && path === "/ready") return json(response, 200, { fixture: "cyberbaca-v1" });
     if (method === "GET" && path === "/app") {
       const signal = lab.application();
+      applicationLog.recordStatus(signal);
       return json(response, signal === "healthy" ? 200 : 503, { signal });
     }
     if (method === "GET" && path === "/health") {
@@ -41,6 +44,10 @@ const server = createServer(async (request, response) => {
     }
     if (method === "GET" && path.startsWith("/diagnostics/")) {
       const tool = path.slice("/diagnostics/".length) as Tool;
+      if (tool === "application") {
+        applicationLog.recordStatus(lab.application());
+        return json(response, 200, { signal: applicationLog.latestStatus() });
+      }
       if (tools.includes(tool)) return json(response, 200, { signal: await lab.observe(tool) });
     }
     if (path === "/broker/restart-database" && (method === "POST" || method === "GET")) {
@@ -59,6 +66,13 @@ const server = createServer(async (request, response) => {
         lab.inject(scenario);
       }
       return json(response, 200, lab.groundTruth());
+    }
+    if (path === "/evaluate/log" && method === "POST") {
+      if (!authenticated(authorization, evaluatorKey)) return json(response, 403, { error: "Forbidden" });
+      const message = url.searchParams.get("message");
+      if (!message || Buffer.byteLength(message) > 256) return json(response, 400, { error: "Invalid fixture log message" });
+      applicationLog.recordMessage(message);
+      return json(response, 201, { recorded: true });
     }
     return json(response, 404, { error: "Unknown fixture route" });
   } catch {
