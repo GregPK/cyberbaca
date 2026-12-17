@@ -11,6 +11,12 @@ Cyberbaca is a TypeScript harness for incident response. It turns a failed healt
 
 The read-only homelab pilot runs on Docker Compose with HTTP monitoring and Alertmanager intake. The isolated fixture exercises the approval, restart, and recovery path with a disposable database.
 
+## Why a custom harness
+
+An agent with the right tools can investigate a failed service. The incident may outlast that session while an operator reviews an action or a health check waits for recovery. Cyberbaca saves the evidence and the next step so a replacement worker can pick up where the first one stopped.
+
+The agent can choose which read-only check to run and propose an explanation. The runtime decides whether an action is allowed and whether independent probes confirm recovery. If a worker crashes after dispatch, its replacement checks the broker's receipt before considering a retry. In the fixture drill, that let verification finish with exactly one database restart. [Recovery drills](evaluation/dockge-recovery.md)
+
 ## Architecture
 
 Pi supplies the model interface. Cyberbaca owns scheduling, SQLite state, policy enforcement, and verification. The design includes optional input adapters and a Hermes interface. The deployed pilot uses HTTP and Alertmanager, with the CLI and dashboard for inspection. [Technical specification](HOMELAB_SRE_SPEC.md#4-architecture)
