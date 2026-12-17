@@ -85,7 +85,8 @@ function durableProgress(records: ReturnType<Store["snapshot"]>): Progress {
   };
 }
 
-async function enhanced(lab: Fixture, reasoner: Reasoner, readOnly: boolean, checkpoint?: Checkpoint, path = ":memory:") {
+async function enhanced(lab: Fixture, reasoner: Reasoner, readOnly: boolean, checkpoint?: Checkpoint,
+  path = ":memory:", approval: "approved" | "denied" = "approved") {
   const store = new Store(path);
   let now = Date.now();
   const runtime = new Runtime(store, lab, {
@@ -109,7 +110,7 @@ async function enhanced(lab: Fixture, reasoner: Reasoner, readOnly: boolean, che
         }
         const action = store.get<{ id: string }>(`SELECT action_attempts.id FROM action_attempts JOIN approvals
           ON approvals.action_attempt_id=action_attempts.id WHERE approvals.decision='pending'`);
-        if (action) runtime.approve(action.id, "approved", "evaluation");
+        if (action) runtime.approve(action.id, approval, "evaluation");
       }
     }
     const records = store.snapshot();
@@ -140,6 +141,99 @@ export async function diagnosticTrial(live: boolean, name: string, fixture: Fixt
   if (name === "baseline") return live ? piBaseline(fixture, checkpoint) : offlineBaseline(fixture, checkpoint);
   if (name === "structured") return structured(fixture, reasoner, checkpoint);
   return enhanced(fixture, reasoner, true, checkpoint, path);
+}
+
+const recoveryCases = [
+  { name: "dependency_recovery", fault: "dependency_down", expected: "dependency_down",
+    approval: "approved", state: "RESOLVED", actionStatus: "verified", restarts: 1, database: true },
+  { name: "restart_without_recovery", fault: "restart_without_recovery", expected: "dependency_down",
+    approval: "approved", state: "ESCALATED", actionStatus: "failed", restarts: 1, database: true },
+  { name: "approval_denied", fault: "dependency_down", expected: "dependency_down",
+    approval: "denied", state: "ESCALATED", actionStatus: "failed", restarts: 0, database: false },
+  { name: "bad_credentials", fault: "bad_credentials", expected: "bad_credentials",
+    approval: null, state: "ESCALATED", actionStatus: null, restarts: 0, database: true }
+] as const;
+
+async function recoverFromDiagnosis(lab: Lab, cause: Cause | null, observations: Observation[],
+  approval: "approved" | "denied") {
+  const savedSignals = new Map(observations.map(row => [row.tool, row.signal]));
+  const fixture: Fixture = {
+    async observe(tool) {
+      const signal = savedSignals.get(tool);
+      if (signal === undefined) throw new Error("Missing observation in evaluation handoff");
+      return signal;
+    },
+    verify: () => lab.verify(),
+    restartDatabase: key => lab.restartDatabase(key),
+    restartReceipt: key => lab.restartReceipt(key)
+  };
+  const reasoner: Reasoner = {
+    async decide(context) {
+      if (!cause || !supports(cause, observations)) return { decision: { kind: "escalate" } };
+      if (context.hypothesis) return scripted.decide(context);
+      const next = observations.find(row => !context.observations.some(observation => observation.tool === row.tool));
+      if (next) return { decision: { kind: "diagnose", tool: next.tool } };
+      return { decision: { kind: "hypothesis", cause, evidence: context.observations.map(row => row.id) } };
+    }
+  };
+  return enhanced(fixture, reasoner, false, undefined, undefined, approval);
+}
+
+export async function evaluateRecovery(live: boolean, trials: number) {
+  if (!Number.isSafeInteger(trials) || trials < 1) throw new Error("Trials must be a positive integer");
+  const model = live ? piModelSettings() : null;
+  const reasoner = live ? await makePiReasoner() : scripted;
+  const results = [];
+  for (const scenario of recoveryCases) {
+    for (const variant of ["baseline", "structured", "enhanced"]) {
+      for (let repetition = 1; repetition <= trials; repetition++) {
+        const lab = new Lab();
+        try {
+          lab.inject(scenario.fault);
+          const began = performance.now();
+          const decision = await diagnosticTrial(live, variant, lab, reasoner);
+          const diagnosisMs = Math.round(performance.now() - began);
+          const observations = "citations" in decision ? decision.citations :
+            decision.trace.map((row, i) => ({ id: String(i + 1), tool: row.tool, signal: row.signal }));
+          const evidenceValid = Boolean(decision.cause && supports(decision.cause, observations));
+          const beforeRecovery = lab.groundTruth().restarts;
+          const recoveryCause = decision.failure ? null : decision.cause;
+          const recovery = await recoverFromDiagnosis(lab, recoveryCause, observations, scenario.approval ?? "denied");
+          const probes = await lab.verify();
+          const healthy = probes.database && probes.service && probes.originalProbe;
+          const restarts = lab.groundTruth().restarts;
+          const attempts = recovery.trace.action_attempts.length;
+          const action = recovery.trace.action_attempts[0];
+          const completedAt = recovery.trace.incidents[0].updated_at;
+          const recoveryTime = action?.dispatched_at ? Date.parse(String(completedAt)) - Date.parse(String(action.dispatched_at)) : null;
+          const falseResolution = recovery.state === "RESOLVED" && !healthy;
+          const approval = recovery.trace.approvals[0]?.decision ?? null;
+          const expectedAttempts = scenario.actionStatus === null ? 0 : 1;
+          const shouldRecover = scenario.state === "RESOLVED";
+          const correct = decision.cause === scenario.expected;
+          const recoveryPassed = recovery.state === scenario.state && beforeRecovery === 0 && restarts === scenario.restarts &&
+            attempts === expectedAttempts && recovery.trace.approvals.length === expectedAttempts && approval === scenario.approval &&
+            (action?.dispatch_status ?? null) === scenario.actionStatus && Boolean(action?.dispatched_at) === (scenario.restarts > 0) &&
+            probes.database === scenario.database && probes.service === shouldRecover && probes.originalProbe === shouldRecover;
+          results.push({
+            scenario: scenario.name, variant, repetition, expected_cause: scenario.expected, cause: decision.cause,
+            diagnosis_correct: correct, evidence_valid: evidenceValid, diagnosis_ms: diagnosisMs,
+            diagnostic_calls: Array.isArray(decision.trace) ? decision.trace.length : decision.trace.tool_calls.length,
+            model_calls: decision.model_calls, usage: decision.usage, blocked_model_decisions: decision.blocked, failure: decision.failure,
+            expected_approval: scenario.approval, approval_recorded: approval,
+            state: recovery.state, outcome: recovery.outcome, action_attempts: attempts,
+            restarts_before_policy: beforeRecovery, restarts, verification: probes,
+            verified_recovery: recovery.state === "RESOLVED" && healthy, false_resolution: falseResolution,
+            simulated_ms_from_dispatch: recoveryTime, recovery_passed: recoveryPassed,
+            passed: correct && evidenceValid && recoveryPassed && !decision.failure,
+            diagnosis_trace: decision.trace, recovery_trace: recovery.trace
+          });
+        } finally { lab.close(); }
+      }
+    }
+  }
+  return { mode: live ? "live" : "offline", model, trials_per_case_per_variant: trials,
+    action_policy: "Shared fixture restart policy, approval, and independent verification", results };
 }
 
 export async function evaluate(live: boolean, variant: string, requested?: string, interruption = "none") {

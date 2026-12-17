@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { evaluate } from "../evaluation/evaluate.ts";
+import { evaluate, evaluateRecovery } from "../evaluation/evaluate.ts";
 import { Lab } from "../fixtures/lab.ts";
 import type { Scenario } from "../fixtures/lab.ts";
 import { scripted } from "../src/domain.ts";
@@ -17,6 +17,23 @@ import { Store } from "../src/store.ts";
 const start = 1_800_000_000_000;
 const options = { sampleMs: 100, sustainedMs: 300, timeoutMs: 2000, approvalMs: 5000 };
 const bomb: Reasoner = { async decide() { assert.fail("A deterministic continuation must not request a model decision"); } };
+
+test("the matched recovery evaluation applies the same approval and verification to all investigators", async () => {
+  const { results } = await evaluateRecovery(false, 1);
+  assert.equal(results.length, 12);
+  for (const variant of ["baseline", "structured", "enhanced"]) {
+    const trials = results.filter(row => row.variant === variant);
+    assert.deepEqual(trials.map(row => ({
+      scenario: row.scenario, passed: row.passed, falseResolution: row.false_resolution,
+      restarts: row.restarts, approval: row.approval_recorded, recovery: row.verified_recovery
+    })), [
+      { scenario: "dependency_recovery", passed: true, falseResolution: false, restarts: 1, approval: "approved", recovery: true },
+      { scenario: "restart_without_recovery", passed: true, falseResolution: false, restarts: 1, approval: "approved", recovery: false },
+      { scenario: "approval_denied", passed: true, falseResolution: false, restarts: 0, approval: "denied", recovery: false },
+      { scenario: "bad_credentials", passed: true, falseResolution: false, restarts: 0, approval: null, recovery: false }
+    ]);
+  }
+});
 
 function setup(scenario: Scenario = "dependency_down", path = ":memory:", labPath = ":memory:") {
   let now = start;

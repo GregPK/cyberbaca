@@ -65,6 +65,8 @@ Use `npm run --silent sre -- eval --model pi --scenario dependency_down` for a m
 
 Add `--interruption both` to run a fresh process for each normal trial and a paired trial with a `SIGKILL` after the first successful diagnostic. The replacement process sees the same isolated fixture. The durable worker reopens its SQLite file. The in-memory variants start a new session. The JSON reports diagnosis, evidence support, model use, and repeated diagnostics. Use `--interruption after-diagnostic` to run only the restart trials. See the [interruption report](evaluation/interruption-report.md) for the recorded comparison.
 
+Run the matched recovery evaluation with `npm run --silent sre -- eval-recovery`. Add `--model pi` for live model calls and `--trials N` to repeat each case for each variant. Each investigator diagnoses a fresh fixture and hands its evidence to the same runtime for approval, action dispatch, and independent verification. The JSON includes each trial's diagnosis, action outcome, and verification probes. See the [matched recovery report](evaluation/matched-recovery.md).
+
 ### Sign in with ChatGPT
 
 Use the Pi OpenAI provider's browser sign-in to use an eligible ChatGPT plan. This mode defaults to `gpt-6.1-sol`. Set `SRE_PI_MODEL` to choose another model that your account supports. Run these commands on your workstation from the project directory.

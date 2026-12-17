@@ -33,6 +33,7 @@ const help = `Usage: npm run --silent sre -- <command> [options]
   auth login | logout
   eval [--model scripted|pi] [--scenario NAME] [--variant all|baseline|structured|enhanced]
        [--interruption none|after-diagnostic|both]
+  eval-recovery [--model scripted|pi] [--trials N]
   eval-service [--model scripted|pi] [--scenario container_stopped|proxy_failure|stale_container_state]
   eval-service --model pi --shadow [--trials N] [--scenario NAME]
   eval-service --model pi --snapshot FILE --incident ID
@@ -96,6 +97,11 @@ async function main() {
   if (command === "eval") {
     const { evaluate } = await import("../evaluation/evaluate.ts");
     print(await evaluate(values.model === "pi", values.variant, values.scenario, values.interruption));
+    return;
+  }
+  if (command === "eval-recovery") {
+    const { evaluateRecovery } = await import("../evaluation/evaluate.ts");
+    print(await evaluateRecovery(values.model === "pi", Number(values.trials ?? "1")));
     return;
   }
   if (command === "eval-service") {
