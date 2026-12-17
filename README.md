@@ -92,24 +92,47 @@ npm run --silent sre -- snapshot > homelab-sre-records.json
 
 Select **Import JSON** and choose the exported file. The dashboard loads Vue from a CDN.
 
-## Deploy to Dockge
+## Deploy with Docker Compose or Dockge
 
-From a committed checkout, run `./deploy/dockge.sh`. It sends the committed stack files over SSH to `docker.dom`, generates fixture credentials on the host, and starts the `cyberbaca` project in `/opt/stacks/cyberbaca`. It checks that the stack path, containers, and state volume are available before creating the stack. The worker starts in scripted mode with mutations disabled and stores records in a named volume.
+Put the checkout on your Docker host and run the following from the repository root. For Dockge, put the checkout in a `cyberbaca` directory under the configured stacks directory. On an existing installation, keep the current `.env` and run only `docker compose up --build -d`.
 
-Open `http://docker.dom:7641/` from the LAN. The dashboard and its live records are accessible on `192.168.1.16` without authentication. The fixture stays on loopback. Export a snapshot from the dashboard or run `ssh docker.dom 'cd /opt/stacks/cyberbaca && docker compose exec -T worker node src/cli.ts snapshot' > homelab-sre-records.json`.
+```sh
+(
+  umask 077
+  set -C
+  {
+    printf 'SRE_BROKER_TOKEN=%s\n' "$(openssl rand -hex 24)"
+    printf 'SRE_EVAL_TOKEN=%s\n' "$(openssl rand -hex 24)"
+  } > .env
+) && docker compose up --build -d
+```
+
+The worker starts with scripted fixture decisions and mutations disabled. The fixture and unauthenticated dashboard bind to loopback by default. Open `http://127.0.0.1:7641/` on the Docker host. From another machine, forward the port over SSH and open the same URL locally. Replace the example SSH destination with your own.
+
+```sh
+ssh -N -L 7641:127.0.0.1:7641 user@docker-host.example
+```
+
+Export a snapshot from the dashboard or run the following from the checkout on the Docker host.
+
+```sh
+docker compose exec -T worker node src/cli.ts snapshot > homelab-sre-records.json
+```
 
 ### Monitor a service from configuration
 
-Add an entry under `services` in [config/monitors.json](config/monitors.json). Keep its `id` stable so its samples and incident history stay linked. Give it a display `name` and a `probe.url`. Add an optional `upstream.url` for direct HTTP checks and an optional `container` with the exact Docker `name`, Compose `project`, and Compose `service`.
+Replace the bundled pilot entries under `services` in [config/monitors.json](config/monitors.json) with your own, then set `COMPOSE_PROFILES=monitoring` in `.env` and run `docker compose up --build -d`. Keep each `id` stable so its samples and incident history stay linked. Give it a display `name` and a `probe.url`. Add an optional `upstream.url` for direct HTTP checks and an optional `container` with the exact Docker `name`, Compose `project`, and Compose `service`.
 
-The same monitor process checks all configured services about every 30 seconds. Add the entry to the deployed `/opt/stacks/cyberbaca/config/monitors.json` and the monitor picks it up on its next cycle. An optional HTTP `connectAddress` pins the connection to an IP while preserving the original hostname in the HTTP request. `hostHeader` can override that value for applications that require a specific host. Homepage demonstrates both forms.
+The same monitor process checks all configured services about every 30 seconds and picks up config edits on its next cycle. An optional HTTP `connectAddress` pins the connection to an IP while preserving the original hostname in the HTTP request. `hostHeader` can override that value for applications that require a specific host.
 
 A check passes on HTTP 2xx. Three consecutive failures open one incident. Three consecutive successes close it. A long gap resets the count. The latest 120 samples for each resource include status, time to response headers, and sample time. The opening and recovery samples appear in the incident evidence.
 
-The Dockge stack uses one `cyberbaca-container-state.timer` for all configured Docker selectors. It publishes only matching container state and timestamps. The worker reads these samples from a read-only mount and has no Docker socket. Old or missing state leaves the relevant hypotheses inconclusive. The runtime schedules a read-only investigation job when a check with diagnostic inputs opens an incident.
+For container-state checks on a Linux host with systemd and `jq`, run `sudo ./deploy/install-container-collector.sh`. The timer publishes matching container state and timestamps. The collector scripts and service unit expect the stack at `/opt/stacks/cyberbaca`. Adjust their paths if your checkout is elsewhere. The worker reads the samples from a read-only mount. Old or missing state leaves the relevant hypotheses inconclusive. The runtime schedules a read-only investigation job when a check with diagnostic inputs opens an incident.
+
+Replace `svc-app-one` with the ID of a configured service.
 
 ```sh
-ssh docker.dom 'cd /opt/stacks/cyberbaca && docker compose exec -T monitor node src/cli.ts monitor status svc-homepage'
+docker compose exec -T monitor node src/cli.ts monitor status svc-app-one
 ```
 
 ### Relate incidents through a dependency
@@ -142,7 +165,7 @@ npm run --silent sre -- run --once
 
 The worker records the usage at the alert and compares it with the most recent comparable sample from the previous hour. Missing history, a different device, or a capacity change leaves growth inconclusive. The investigation uses filesystem statistics and the existing job and evidence records.
 
-On Dockge, set `SRE_DISK_CONFIG=/etc/cyberbaca/disk.json` in the Compose environment to sample alongside the HTTP checks. [The Dockge configuration](config/disk.json) reads the filesystem containing the existing read-only config mount. On this host, that is the same filesystem that holds Docker's data. The monitor reloads the resource, path, and threshold on each sample cycle.
+Set `SRE_DISK_CONFIG=/etc/cyberbaca/disk.json` in the Compose environment to sample alongside the HTTP checks. [The example configuration](config/disk.json) reads the filesystem containing the read-only config mount. Set the path to a mounted directory on the filesystem you want to monitor. The monitor reloads the resource, path, and threshold on each sample cycle.
 
 The Dockge drill lowered the configured threshold from 90% to 47% while usage was 52.7%. The incident recorded the usage reading and no change in used bytes over the preceding sample interval of about 30 seconds. Restoring 90% resolved the incident on the next sample. The drill recorded zero action attempts.
 
@@ -153,7 +176,7 @@ The operator chooses where to manage alert rules, routing, and notifications. Us
 An operator or existing receiver can send an Alertmanager version 4 notification to the same worker database through the CLI. Set the firing alert's `alertname` label to `DiskPressure` and its `resource` label to the resource configured in `SRE_DISK_CONFIG`. The adapter uses the fingerprint and start time to deduplicate delivery. The worker takes a fresh filesystem reading and compares it with the oldest comparable sample in the previous hour.
 
 ```sh
-ssh -T docker.dom 'cd /opt/stacks/cyberbaca && docker compose exec -T monitor node src/cli.ts alert ingest alertmanager' < notification.json
+docker compose exec -T monitor node src/cli.ts alert ingest alertmanager < notification.json
 ```
 
 Set `alertOnly` to `true` in the disk config when an external alert source should open incidents. The sampler still collects history and closes incidents after a healthy reading. Recovery uses the local measurement.
@@ -205,10 +228,10 @@ SRE_PI_AUTH=chatgpt npm run --silent sre -- run --service-model pi --service-res
 
 If the model cannot initialize, runs out of budget, or exhausts its retries, the worker records the reason and finishes the investigation using the deterministic rules. It uses saved observations and runs only the configured checks still missing. The resulting diagnosis is recorded as a fallback and recovery still depends on the monitor's health checks.
 
-On Dockge, the worker image includes Pi. To sign this worker into ChatGPT, run the following command. Open the link it prints, approve access in your browser, then paste the full callback URL from your browser into the SSH terminal. The worker stores its sign-in in the private `pi_auth` volume.
+The Compose worker image includes Pi. Run the following on the Docker host. Open the link it prints, approve access in your browser, then paste the full callback URL into the terminal where the command is running. The worker stores its sign-in in the private `pi_auth` volume.
 
 ```sh
-ssh -tt docker.dom 'cd /opt/stacks/cyberbaca && docker compose exec worker node src/cli.ts auth login'
+docker compose exec worker node src/cli.ts auth login
 ```
 
 Set `SRE_NTFY_INVESTIGATOR=pi` in the stack's `.env` and recreate just the worker with `docker compose up -d --no-deps worker`. The selection applies to ntfy. Set it to `deterministic` and recreate the worker to return ntfy to the built-in rules.
@@ -234,12 +257,12 @@ Use `--scenario stale_container_state` to run a single case. See the [shadow tri
 
 Run the shadow timer on a machine that can reach the dashboard and already has Pi credentials. It reads completed deterministic diagnoses for the listed resources and saves each comparison once in a local SQLite database. Pi receives the same typed observations as in a one-off replay. The timer makes one pass per minute and retries transient model errors up to three attempts per incident.
 
-Create `~/.config/cyberbaca/shadow.env` with these settings. Use the absolute path to your checkout's CLI.
+Create `~/.config/cyberbaca/shadow.env` with these settings. Use the absolute path to your checkout's CLI, a dashboard URL reachable from the timer, and your configured resource IDs. The loopback URL below works on the Docker host or through the SSH forward.
 
 ```ini
 SRE_SHADOW_CLI=/path/to/cyberbaca/src/cli.ts
-SRE_SHADOW_RECORDS_URL=http://docker.dom:7641/api/records
-SRE_SHADOW_RESOURCES=svc-homepage,svc-ntfy
+SRE_SHADOW_RECORDS_URL=http://127.0.0.1:7641/api/records
+SRE_SHADOW_RESOURCES=svc-app-one,svc-app-two
 SRE_PI_AUTH=chatgpt
 ```
 
