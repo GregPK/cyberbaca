@@ -4,7 +4,7 @@ Cyberbaca is a TypeScript harness for incident response. It turns a failed healt
 
 ## Getting started
 
-Open the dashboard from your checkout to explore a sample incident. Select an incident to see its evidence, actions, and recovery checks. [Sample dashboard](dashboard/index.html)
+Explore a sample incident and follow its evidence, actions, and recovery checks in the hosted dashboard. [Visitor guide](https://gregpk.github.io/cyberbaca/) · [Sample dashboard](https://gregpk.github.io/cyberbaca/dashboard/)
 
 To try the workflow yourself, use Node.js 24 or newer and follow the demo to inject a database outage and resume verification after stopping the worker. [Runnable demo](DEMO.md)
 
