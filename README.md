@@ -13,9 +13,11 @@ The read-only homelab pilot runs on Docker Compose with HTTP monitoring and Aler
 
 ## Why a custom harness
 
-An agent with the right tools can investigate a failed service. The incident may outlast that session while an operator reviews an action or a health check waits for recovery. Cyberbaca saves the evidence and the next step so a replacement worker can pick up where the first one stopped.
-
-The agent can choose which read-only check to run and propose an explanation. The runtime decides whether an action is allowed and whether independent probes confirm recovery. If a worker crashes after dispatch, its replacement checks the broker's receipt before considering a retry. In the fixture drill, that let verification finish with exactly one database restart. [Recovery drills](evaluation/dockge-recovery.md)
+- **Pick up where it left off.** When a worker crashes, the next one has the evidence and knows what to do next.
+- **Give smaller models a focused job.** The model chooses from a handful of checks and possible causes. The harness handles state and policy.
+- **Keep the operator in control.** The agent can suggest a restart. The harness checks that the operator approved that specific action.
+- **Check what already happened.** After a crash, the next worker checks whether the restart went through before trying again.
+- **Check that the app recovered.** A database restart can succeed while the app stays broken. The incident closes when the health checks pass.
 
 ## Architecture
 
