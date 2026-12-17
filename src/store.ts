@@ -10,7 +10,7 @@ export type Incident = {
 };
 export type Action = {
   id: string; incident_id: string; resource_id: string; contract: string; contract_version: number;
-  arguments_digest: string; dispatch_status: string; idempotency_key: string; dispatched_at: number | null;
+  arguments_digest: string; dispatch_status: string; idempotency_key: string; dispatched_at: number | null; intent: string;
 };
 export type HypothesisStatus = "supported" | "contradicted" | "inconclusive";
 export type EvidenceLink = [id: string | null, relation: "supports" | "contradicts" | "examined" | "context"];

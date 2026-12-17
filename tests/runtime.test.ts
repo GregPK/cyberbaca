@@ -166,6 +166,36 @@ test("accepted restart without app recovery escalates, even when the database is
   } finally { store.close(); lab.close(); }
 });
 
+test("action review reports blockers without recording approval or dispatch and reflects probe changes", async () => {
+  const { store, lab, runtime } = setup();
+  try {
+    const { id } = trigger(runtime);
+    await drain(runtime);
+    const proposed = action(store, id);
+    const before = store.snapshot();
+    const pending = await runtime.reviewAction(proposed.id);
+    assert.deepEqual(store.snapshot(), before);
+    assert.equal(pending.action.resource_id, "svc-db");
+    assert.equal(pending.approval.state, "pending");
+    assert.equal(pending.dispatch_eligible, false);
+    assert.deepEqual(pending.blockers, ["Fixture actions are disabled", "Approval is pending"]);
+    assert.deepEqual(pending.probes, { database: false, service: false, originalProbe: false });
+    assert.ok(pending.evidence.some(row => row.source === "database" && row.fresh && row.observation.signal === "unavailable"));
+
+    runtime.setMutations(true);
+    runtime.approve(proposed.id, "approved", "tester");
+    assert.equal((await runtime.reviewAction(proposed.id)).dispatch_eligible, true);
+    assert.equal(lab.groundTruth().restarts, 0);
+
+    lab.inject("healthy");
+    const changed = await runtime.reviewAction(proposed.id);
+    assert.deepEqual(changed.blockers, ["Current probes do not confirm the database outage"]);
+    await drain(runtime);
+    assert.equal(state(store, id), "ESCALATED");
+    assert.equal(lab.groundTruth().restarts, 0);
+  } finally { store.close(); lab.close(); }
+});
+
 for (const reason of ["denied", "expired", "changed", "disabled"] as const) {
   test(reason + " authorization prevents dispatch", async () => {
     const { store, lab, runtime, advance } = setup();

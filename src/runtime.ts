@@ -25,6 +25,7 @@ const transitions: Record<string, string[]> = {
 const limits = { model_calls: 12, diagnostic_calls: 5, action_attempts: 3, input_tokens: 48_000, output_tokens: 6_144 };
 const leaseMs = 45_000;
 const evidenceLifetime = 5 * 60_000;
+const hourlyRestartLimit = 2;
 type Options = {
   clock?: () => number; approvalMs?: number; sustainedMs?: number; timeoutMs?: number; sampleMs?: number;
   readMonitorTargets?: () => Promise<MonitorTarget[]>; monitorTelemetryDir?: string; serviceReasoner?: ServiceReasoner;
@@ -113,6 +114,41 @@ export class Runtime {
       if (changed.changes !== 1) throw new Error("Approval is expired or has changed");
       this.store.audit(now, action.incident_id, "approval_" + decision, "Operator recorded the approval decision", actionId);
       this.store.run("UPDATE jobs SET due_at=? WHERE incident_id=? AND status='queued'", now, action.incident_id);
+    });
+  }
+
+  async reviewAction(actionId: string) {
+    if (!this.actionById(actionId)) throw new Error("Action not found");
+    const probes = await this.dispatchProbes();
+    return this.store.transaction(() => {
+      const action = this.actionById(actionId);
+      if (!action) throw new Error("Action not found");
+      const now = this.clock();
+      const policy = this.dispatchPolicy(action, now, probes);
+      const approval = this.store.get<{ expires_at: number }>(
+        "SELECT expires_at FROM approvals WHERE action_attempt_id=?", action.id);
+      const lock = this.store.get<{ status: string }>("SELECT status FROM resource_locks WHERE resource_id=?", action.resource_id);
+      const blockers = this.dispatchBlockers(policy);
+      if (lock) blockers.push("Resource already locked");
+      return {
+        action: {
+          id: action.id, incident_id: action.incident_id, resource_id: action.resource_id, intent: action.intent,
+          contract: action.contract, version: action.contract_version, arguments_digest: action.arguments_digest,
+          status: action.dispatch_status
+        },
+        reviewed_at: new Date(now).toISOString(),
+        approval: { state: policy.approval, expires_at: approval ? new Date(approval.expires_at).toISOString() : null },
+        dispatch_eligible: blockers.length === 0,
+        blockers,
+        probes,
+        hourly_restart_limit: { used: policy.restarts, limit: hourlyRestartLimit },
+        evidence: policy.evidence.map(row => ({
+          id: row.id, title: row.title, source: row.source,
+          observation: JSON.parse(row.result),
+          observed_at: new Date(row.observed_at).toISOString(),
+          fresh: row.observed_at >= now - evidenceLifetime
+        }))
+      };
     });
   }
 
@@ -575,6 +611,40 @@ export class Runtime {
     });
   }
 
+  private async dispatchProbes() {
+    try { return await this.fixture.verify(); } catch { return null; }
+  }
+
+  private dispatchPolicy(action: Action, now: number, probes: Verification | null) {
+    const validContract = action.dispatch_status === "awaiting_approval" && action.contract === contract.name &&
+      action.contract_version === contract.version && action.resource_id === contract.target && action.arguments_digest === digest;
+    const enabled = this.store.get<{ value: string }>("SELECT value FROM settings WHERE key='mutations_enabled'")?.value === "true";
+    const { count: restarts } = this.store.get<{ count: number }>(
+      "SELECT count(*) AS count FROM action_attempts WHERE resource_id=? AND dispatched_at>?", contract.target, now - 3_600_000)!;
+    const evidence = this.store.all<{ id: string; title: string; source: string; observed_at: number; result: string }>(`
+      SELECT DISTINCT e.id,e.title,e.source,e.observed_at,e.result FROM evidence e JOIN hypothesis_evidence he ON he.evidence_id=e.id
+      JOIN hypotheses h ON h.id=he.hypothesis_id WHERE h.incident_id=? AND h.claim='dependency_down'
+      AND h.status='supported' ORDER BY e.observed_at,e.id`, action.incident_id);
+    return {
+      validContract, enabled, restarts, evidence, approval: this.approvalState(action, now),
+      evidenceFresh: evidence.some(row => row.source === "database" && row.observed_at >= now - evidenceLifetime),
+      failedProbes: probes?.database === false && probes.service === false && probes.originalProbe === false,
+      probesAvailable: probes !== null
+    };
+  }
+
+  private dispatchBlockers(policy: ReturnType<Runtime["dispatchPolicy"]>) {
+    const blockers = [];
+    if (!policy.validContract) blockers.push("Action is no longer available for this contract");
+    if (!policy.enabled) blockers.push("Fixture actions are disabled");
+    if (policy.approval !== "approved") blockers.push("Approval is " + policy.approval);
+    if (!policy.evidenceFresh) blockers.push("Fresh database outage evidence is unavailable");
+    if (!policy.failedProbes) blockers.push(policy.probesAvailable ?
+      "Current probes do not confirm the database outage" : "Current probes are unavailable");
+    if (policy.restarts >= hourlyRestartLimit) blockers.push("Hourly restart limit reached");
+    return blockers;
+  }
+
   private async dispatch(job: Job) {
     const action = this.latestAction(job.incident_id)!;
     if (action.dispatch_status === "dispatching") {
@@ -586,21 +656,10 @@ export class Runtime {
       return;
     }
 
-    let precondition: Verification | undefined;
-    try { precondition = await this.fixture.verify(); } catch { /* Fail closed. */ }
+    const precondition = await this.dispatchProbes();
     const recorded = this.owned(job, now => {
       const current = this.actionById(action.id)!;
-      const validContract = current.dispatch_status === "awaiting_approval" && current.contract === contract.name &&
-        current.contract_version === contract.version && current.resource_id === contract.target && current.arguments_digest === digest;
-      const enabled = this.store.get<{ value: string }>("SELECT value FROM settings WHERE key='mutations_enabled'")?.value === "true";
-      const { count } = this.store.get<{ count: number }>(
-        "SELECT count(*) AS count FROM action_attempts WHERE resource_id=? AND dispatched_at>?", contract.target, now - 3_600_000)!;
-      const approved = this.approvalState(current, now) === "approved";
-      const evidenceFresh = this.store.get(`SELECT e.id FROM evidence e JOIN hypothesis_evidence he ON he.evidence_id=e.id
-        JOIN hypotheses h ON h.id=he.hypothesis_id WHERE h.incident_id=? AND h.claim='dependency_down' AND
-        h.status='supported' AND e.source='database' AND e.observed_at>=?`, job.incident_id, now - evidenceLifetime);
-      const failedProbes = precondition?.database === false && precondition.service === false && precondition.originalProbe === false;
-      if (!enabled || !validContract || !approved || !evidenceFresh || !failedProbes || count >= 2) {
+      if (this.dispatchBlockers(this.dispatchPolicy(current, now, precondition)).length) {
         this.failAction(job, current, now, "Dispatch blocked by policy, approval, budget, or current telemetry");
         return false;
       }

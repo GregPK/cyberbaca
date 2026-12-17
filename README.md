@@ -41,12 +41,15 @@ Run the operator commands. Set `SRE_DB` to a fresh local path for each demo. The
 npm run --silent sre -- incident trigger --event-id demo-alert-1
 npm run --silent sre -- run --once
 npm run --silent sre -- incident show INCIDENT_ID
+npm run --silent sre -- action review ACTION_ID
 npm run --silent sre -- mutations enable
 npm run --silent sre -- action approve ACTION_ID
 npm run --silent sre -- run --once
 ```
 
 Use the incident ID from `incident trigger` and the action ID from `incident show`. Each `run --once` processes due work and exits. After the final command, the journal contains a pending verification window. Run `npm run --silent sre -- run` to resume sampling. For the demo, stop that worker during the wait and start it again. The incident resolves after 30 seconds of continuous successful probes. A gap of more than two seconds resets the continuity count. The probe window must complete within 120 seconds of dispatch.
+
+`action review` shows the proposed target and contract, related evidence, approval expiry, current probes, and dispatch blockers. The review uses read-only probes and leaves the approval pending. The worker reevaluates policy and current probes at dispatch.
 
 Select `restart_without_recovery` on the same injection route to demonstrate a restart that repairs the database and leaves the application unhealthy. Use a fresh incident database for that trial. To stop the Compose fixture, run `docker compose -f fixtures/compose/compose.yaml down`.
 

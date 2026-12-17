@@ -27,7 +27,7 @@ const help = `Usage: npm run --silent sre -- <command> [options]
   alert serve (serves authenticated notifications on port 7642)
   incident trigger [--resource svc-app|svc-db] [--source manual] [--event-id ID] [--type unhealthy|unavailable]
   incident list | show ID | cancel ID
-  action approve ID | reject ID
+  action review ID | approve ID | reject ID
   mutations enable | disable
   snapshot
   auth login | logout
@@ -266,6 +266,8 @@ async function main() {
       ])));
     } else if (command === "incident" && subcommand === "cancel" && id) {
       runtime.cancel(id);
+    } else if (command === "action" && subcommand === "review" && id) {
+      print(await runtime.reviewAction(id));
     } else if (command === "action" && (subcommand === "approve" || subcommand === "reject") && id) {
       runtime.approve(id, subcommand === "approve" ? "approved" : "denied", userInfo().username);
     } else if (command === "mutations" && (subcommand === "enable" || subcommand === "disable")) {
