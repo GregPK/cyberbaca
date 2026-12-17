@@ -276,7 +276,7 @@ function startDashboard() {
     setup() {
       const snapshot = shallowRef(normalize(sampleSnapshot));
       const source = ref("Sample data");
-      const liveAvailable = /^https?:$/.test(location.protocol);
+      const liveAvailable = document.documentElement.dataset.records !== "sample" && /^https?:$/.test(location.protocol);
       const liveEnabled = ref(liveAvailable);
       const liveLoaded = ref(false);
       const liveStatus = ref(liveAvailable ? "Connecting to live records…" : "");

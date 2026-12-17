@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Explore a sample incident in Cyberbaca, a harness for homelab incident response.">
+  <title>Cyberbaca · Incident response for a homelab</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="wrapper">
+    <strong>Cyberbaca</strong>
+    <a href="https://github.com/GregPK/cyberbaca">View on GitHub</a>
+  </header>
+  <main class="wrapper">
+    <section class="intro">
+      <h1>Follow an incident from alert to recovery</h1>
+      <p>Cyberbaca investigates failed services and records the evidence behind each decision. If a worker stops, another can pick up the investigation where it left off.</p>
+      <a class="button" href="dashboard/">Open the sample dashboard</a>
+    </section>
+    <section class="guide" aria-labelledby="guide-title">
+      <h2 id="guide-title">What to look for</h2>
+      <dl>
+        <dt>Why is the app down?</dt>
+        <dd>Open <strong>App unavailable after database outage</strong> and follow its hypotheses to the observations behind them.</dd>
+        <dt>What needs approval?</dt>
+        <dd>Find the pending restart and its approval record for the same incident.</dd>
+        <dt>How was recovery confirmed?</dt>
+        <dd>Open <strong>Web container crash loop</strong> to see a resolved incident and its verification records.</dd>
+      </dl>
+      <p>The dashboard opens with sample data. Use <strong>Import JSON</strong> to inspect your own snapshot in the browser.</p>
+    </section>
+    <footer><a href="https://github.com/GregPK/cyberbaca/blob/master/DEMO.md">Run the outage demo locally</a></footer>
+  </main>
+</body>
+</html>
