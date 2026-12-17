@@ -7,7 +7,7 @@ import { once } from "node:events";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { Lab } from "../fixtures/lab.ts";
-import { ServiceMonitor, monitorIntervalMs, monitorStatus } from "../src/monitor.ts";
+import { ServiceMonitor, monitorIntervalMs, monitorStatus, pollMonitoredServices } from "../src/monitor.ts";
 import { Store } from "../src/store.ts";
 import { monitorConfigReader, parseMonitorConfig } from "../src/monitor-config.ts";
 import { Runtime } from "../src/runtime.ts";
@@ -18,6 +18,85 @@ const endpoint = "http://127.0.0.1:7640/health";
 const service = { id: "svc-homepage", name: "Homepage", probe: { url: endpoint } };
 const targets = (...services: unknown[]) => parseMonitorConfig(JSON.stringify({ services }));
 const target = targets(service)[0];
+
+test("declared dependencies relate only overlapping sustained failures and preserve independent incidents", async t => {
+  const store = new Store(":memory:");
+  t.after(() => store.close());
+  const gateway = { id: "svc-gateway", name: "Gateway", probe: { url: "http://local.test/gateway" } };
+  const notifications = { id: "svc-notifications", name: "Notifications", probe: { url: "http://local.test/notifications" } };
+  const unrelated = { id: "svc-unrelated", name: "Unrelated", probe: { url: "http://local.test/unrelated" } };
+  const child = { ...service, dependsOn: [gateway.id] };
+  const otherChild = { ...notifications, dependsOn: [gateway.id] };
+  const configured = targets(child, otherChild, unrelated, gateway);
+  let gatewayStatus = 200;
+  let time = start;
+  t.mock.method(globalThis, "fetch", async (url: URL) =>
+    new Response(null, { status: url.href === gateway.probe.url ? gatewayStatus : 503 }));
+
+  async function poll(times: number, config = configured) {
+    for (let count = 0; count < times; count++) {
+      await pollMonitoredServices(store, config, () => time);
+      time += monitorIntervalMs;
+    }
+    return store.snapshot();
+  }
+  const evidence = (records: ReturnType<Store["snapshot"]>) => records.evidence.filter(row => row.source === "dependency_health");
+  let records = await poll(3);
+  assert.equal(records.incidents.length, 3);
+  assert.deepEqual(evidence(records).map(row => row.result.finding), ["healthy", "healthy"]);
+
+  gatewayStatus = 503;
+  records = await poll(2);
+  assert.equal(records.incidents.length, 3);
+  assert.deepEqual(evidence(records).slice(-2).map(row => row.result.finding), ["inconclusive", "inconclusive"]);
+  records = await poll(2);
+  const upstream = records.incidents.find(row => row.resource_id === gateway.id)!;
+  const clients = records.incidents.filter(row => [child.id, otherChild.id].includes(String(row.resource_id)));
+  const overlaps = evidence(records).filter(row => row.result.finding === "overlapping_failure");
+  assert.equal(overlaps.length, 2);
+  assert.deepEqual(overlaps.map(row => row.incident_id).sort(), clients.map(row => row.id).sort());
+  assert.ok(overlaps.every(row => row.result.related_incident_id === upstream.id && row.result.dependency_check.http_status === 503));
+  assert.ok(records.hypotheses.every(row => row.status === "supported"));
+  assert.ok(clients.every(row => row.parent_incident_id === null));
+  assert.equal(records.action_attempts.length, 0);
+
+  gatewayStatus = 200;
+  records = await poll(3);
+  assert.equal(records.incidents.find(row => row.id === upstream.id)?.state, "RESOLVED");
+  assert.ok(records.incidents.filter(row => clients.some(client => client.id === row.id)).every(row => row.state === "OPEN"));
+  assert.ok(records.hypotheses.every(row => row.status === "contradicted"));
+  assert.ok(records.hypothesis_evidence.every(row => row.type === "contradicts"));
+  assert.deepEqual(evidence(records).slice(-2).map(row => row.result.related_incident_id), [null, null]);
+  records = await poll(1, targets(service, notifications, unrelated, gateway));
+  assert.deepEqual(records.resource_edges.map(row => row.id), ["edge-app-db"]);
+  assert.equal(evidence(records).length, 8);
+});
+
+test("monitor configuration validates dependency identifiers after reading all services", () => {
+  const gateway = { id: "svc-gateway", name: "Gateway", probe: { url: "http://local.test/gateway" } };
+  assert.deepEqual(targets({ ...service, dependsOn: [gateway.id] }, gateway)[0].dependsOn, [gateway.id]);
+  assert.throws(() => targets({ ...service, dependsOn: [gateway.id] }), /unconfigured service/);
+  assert.throws(() => targets({ ...service, dependsOn: [service.id] }), /cannot reference itself/);
+  assert.throws(() => targets({ ...service, dependsOn: [gateway.id, gateway.id] }, gateway), /unique service IDs/);
+});
+
+test("an open upstream incident alone cannot replace a missing check in the current cycle", async t => {
+  const store = new Store(":memory:");
+  t.after(() => store.close());
+  const gateway = { id: "svc-gateway", name: "Gateway", probe: { url: "http://local.test/gateway" } };
+  const configured = targets({ ...service, dependsOn: [gateway.id] }, gateway);
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+  await pollMonitoredServices(store, configured, () => start);
+  await pollMonitoredServices(store, configured, () => start + monitorIntervalMs);
+  const third = start + monitorIntervalMs * 2;
+  await new ServiceMonitor(store, configured[1], () => third).poll();
+  await pollMonitoredServices(store, configured, () => third);
+  const records = store.snapshot();
+  assert.equal(records.incidents.length, 2);
+  const observation = records.evidence.find(row => row.source === "dependency_health")?.result;
+  assert.equal(observation?.finding, "inconclusive");
+  assert.equal(observation?.related_incident_id, null);
+});
 
 test("the Homepage monitor opens one incident and closes it after a sustained fixture recovery", async t => {
   const directory = mkdtempSync(join(tmpdir(), "cyberbaca-monitor-"));

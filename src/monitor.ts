@@ -7,6 +7,7 @@ import type { MonitorTarget } from "./monitor-config.ts";
 const threshold = 3;
 export const monitorIntervalMs = 30_000;
 const retention = 120;
+const dependencyEdgePrefix = "monitor-dependency:";
 
 type MonitorState = {
   endpoint: string;
@@ -14,6 +15,82 @@ type MonitorState = {
   consecutive_failures: number;
   consecutive_successes: number;
 };
+
+export async function pollMonitoredServices(store: Store, targets: MonitorTarget[], clock = Date.now) {
+  const samples = await Promise.all(targets.map(async target => ({
+    resource: target.id, sample: await new ServiceMonitor(store, target, clock).poll()
+  })));
+  store.transaction(() => {
+    const now = clock();
+    const byId = new Map(targets.map(target => [target.id, target]));
+    const observed = new Map(samples.map(({ resource, sample }) => [resource, sample]));
+    const edges = new Set<string>();
+    for (const target of targets) {
+      for (const dependency of target.dependsOn ?? []) {
+        const upstream = byId.get(dependency)!;
+        const edge = dependencyEdgePrefix + target.id + ":" + upstream.id;
+        edges.add(edge);
+        for (const resource of [target, upstream]) {
+          store.run(`INSERT INTO resources VALUES (?, ?, 'service')
+            ON CONFLICT(id) DO UPDATE SET name=excluded.name WHERE name<>excluded.name`, resource.id, resource.name);
+        }
+        store.run("INSERT OR IGNORE INTO resource_edges VALUES (?, ?, ?, 'DEPENDS_ON', 'declared')",
+          edge, target.id, upstream.id);
+        const sample = observed.get(target.id);
+        if (sample && sample.outcome !== "healthy") {
+          recordDependencyFinding(store, target.id, sample, upstream, observed.get(upstream.id), now);
+        }
+      }
+    }
+    for (const row of store.all<{ id: string }>("SELECT id FROM resource_edges WHERE id GLOB ?", dependencyEdgePrefix + "*")) {
+      if (!edges.has(row.id)) store.run("DELETE FROM resource_edges WHERE id=?", row.id);
+    }
+  });
+  return samples;
+}
+
+function activeMonitorIncident(store: Store, resource: string) {
+  return store.get<{ id: string }>("SELECT id FROM incidents WHERE correlation_key=? AND state IN ('OPEN','INVESTIGATING')",
+    "monitor:" + resource)?.id;
+}
+
+function recordDependencyFinding(store: Store, resource: string, sample: Sample, upstream: MonitorTarget,
+  upstreamSample: Sample | null | undefined, now: number) {
+  const incident = activeMonitorIncident(store, resource);
+  if (!incident) return;
+  const state = store.get<MonitorState>("SELECT * FROM monitor_state WHERE resource_id=?", resource);
+  if (state?.last_sample_at !== sample.timestamp || state.endpoint !== sample.endpoint) return;
+
+  const upstreamState = store.get<MonitorState>("SELECT * FROM monitor_state WHERE resource_id=?", upstream.id);
+  const current = upstreamSample && upstreamState?.last_sample_at === upstreamSample.timestamp &&
+    upstreamState.endpoint === upstreamSample.endpoint && upstreamSample.endpoint === upstream.probe.url.href &&
+    Math.abs(sample.timestamp - upstreamSample.timestamp) <= monitorIntervalMs
+    ? upstreamSample : null;
+  const relatedIncident = current && current.outcome !== "healthy" && (upstreamState?.consecutive_failures ?? 0) >= threshold
+    ? activeMonitorIncident(store, upstream.id) ?? null : null;
+  const finding = relatedIncident ? "overlapping_failure" : current?.outcome === "healthy" ? "healthy" : "inconclusive";
+  const previous = store.get<{ finding: string; related_incident_id: string | null }>(`SELECT
+    json_extract(result,'$.finding') AS finding, json_extract(result,'$.related_incident_id') AS related_incident_id
+    FROM evidence WHERE incident_id=? AND source='dependency_health' AND json_extract(result,'$.dependency_resource_id')=?
+    ORDER BY rowid DESC LIMIT 1`, incident, upstream.id);
+  if (previous?.finding === finding && previous.related_incident_id === relatedIncident) return;
+
+  const evidence = store.saveEvidence(incident, "Dependency check for " + upstream.name, "dependency_health", {
+    finding, dependency_resource_id: upstream.id, dependency_name: upstream.name,
+    related_incident_id: relatedIncident, service_check: exportCheck(sample), dependency_check: current && exportCheck(current)
+  }, sample.timestamp, now, "Declared dependency and recorded HTTP checks");
+  const claim = "HTTP failure overlapped with a sustained failure of dependency " + upstream.id;
+  const hypothesis = store.get<{ id: string }>("SELECT id FROM hypotheses WHERE incident_id=? AND claim=?", incident, claim);
+  if (hypothesis) store.run("DELETE FROM hypothesis_evidence WHERE hypothesis_id=?", hypothesis.id);
+  const status = relatedIncident ? "supported" : finding === "healthy" ? "contradicted" : "inconclusive";
+  const relation = relatedIncident ? "supports" : finding === "healthy" ? "contradicts" : "examined";
+  store.saveHypothesis(incident, claim, status, now, [[evidence, relation]]);
+  store.audit(now, incident, "dependency_checked", "Recorded dependency check for " + upstream.name, null, { evidence_id: evidence });
+}
+
+function exportCheck(sample: Sample) {
+  return { ...sample, timestamp: new Date(sample.timestamp).toISOString() };
+}
 
 export function monitorStatus(store: Store, resource: string) {
   const state = store.get<MonitorState>("SELECT * FROM monitor_state WHERE resource_id=?", resource);
@@ -104,7 +181,7 @@ export class ServiceMonitor {
     const samples = this.store.all<Sample>(
       "SELECT * FROM monitor_samples WHERE resource_id=? ORDER BY timestamp DESC LIMIT ?", resource, threshold).reverse();
     this.store.saveEvidence(incident, title, "http_monitor",
-      samples.map(sample => ({ ...sample, timestamp: new Date(sample.timestamp).toISOString() })), now, now, "Read-only HTTP monitor");
+      samples.map(exportCheck), now, now, "Read-only HTTP monitor");
     this.store.audit(now, incident, type, title);
   }
 }

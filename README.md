@@ -112,6 +112,24 @@ The Dockge stack uses one `cyberbaca-container-state.timer` for all configured D
 ssh docker.dom 'cd /opt/stacks/cyberbaca && docker compose exec -T monitor node src/cli.ts monitor status svc-homepage'
 ```
 
+### Relate incidents through a dependency
+
+Add a `dependsOn` list to a service in `config/monitors.json`. Use the IDs of other services in the same file. Give each dependency its own health probe.
+
+```json
+{
+  "services": [
+    { "id": "svc-app-one", "name": "App One", "probe": { "url": "http://app-one.lan/health" }, "dependsOn": ["svc-gateway"] },
+    { "id": "svc-app-two", "name": "App Two", "probe": { "url": "http://app-two.lan/health" }, "dependsOn": ["svc-gateway"] },
+    { "id": "svc-gateway", "name": "Gateway", "probe": { "url": "http://gateway.lan/health" } }
+  ]
+}
+```
+
+During a service incident, the monitor compares the failed check with the dependency's check from the same polling cycle. A sustained dependency failure with its own open incident appears as an overlapping failure. A passing dependency check is recorded as passing. A missing check or a failure below the incident threshold leaves the finding inconclusive.
+
+Open the service incident on the dashboard to see the last recorded check for each dependency and follow any link to the related incident. The saved probe results show when both endpoints were checked. An overlap is evidence for an operator to investigate. Each incident keeps its own recovery checks. Dependency checks follow direct links and use no additional HTTP requests or model calls.
+
 ### Investigate disk pressure
 
 Take a filesystem sample on the machine that can see the target filesystem. Use a stable resource ID starting with `disk-`, a path on that filesystem, and a threshold percentage. Run the sampler periodically to build a history. The sampler opens an incident when usage reaches the threshold and resolves it when a later sample is below the configured threshold.
@@ -243,6 +261,6 @@ The runtime stores alerts, evidence, approval bindings, job leases, and the acti
 
 The global mutation setting starts disabled. A worker checks the setting, current probes, evidence age, approval, hourly limit, and resource lock before it records dispatch intent. Model tools can request proposals and read fixed telemetry. They have no broker credentials or shell access. During crash recovery, the worker queries the broker receipt. It quarantines the lock and escalates if it cannot confirm dispatch. Quarantined resources require operator review before further actions.
 
-The MVP correlates events per resource. The fixture models crash loops, credential failures, DNS failures, and bad probes through controlled signals. Its restart contract applies to the fixture's SQLite dependency. The runtime escalates denied, stale, and failed actions for operator follow-up. The matched recovery evaluation runs each investigator through the same fixture action policy and verification checks.
+Incidents are grouped per resource. Declared dependencies let the monitor relate separate incidents through recorded HTTP checks. The fixture models crash loops, credential failures, DNS failures, and bad probes through controlled signals. Its restart contract applies to the fixture's SQLite dependency. The runtime escalates denied, stale, and failed actions for operator follow-up. The matched recovery evaluation runs each investigator through the same fixture action policy and verification checks.
 
 The recorded Dockge pilot uses configurable HTTP and container diagnostics, with Pi selected for ntfy and deterministic investigation available for other services. The disk pilot accepts alerts from Alertmanager. Operators can use their existing alert infrastructure or enable the reference Compose profile. Recovery actions run only in the isolated fixture.

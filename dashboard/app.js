@@ -197,6 +197,18 @@ function investigationSummary(index, entry) {
 
   const evidence = related("evidence");
   const evidenceById = new Map(evidence.map(row => [String(row.id), row]));
+  const dependencies = new Map();
+  for (const entry of evidence) {
+    const result = entry.record.result;
+    if (entry.record.source !== "dependency_health" || !validId(result?.dependency_resource_id)) continue;
+    const finding = result.finding === "overlapping_failure" ? "Overlapping sustained failure" :
+      result.finding === "healthy" ? "Passed its check" : "Inconclusive";
+    const incident = validId(result.related_incident_id)
+      ? index.byKey.get(recordKey("incidents", result.related_incident_id)) : null;
+    dependencies.set(result.dependency_resource_id, {
+      entry, name: result.dependency_name ?? result.dependency_resource_id, finding, incident
+    });
+  }
   const links = Array.isArray(diagnosis?.details?.evidence) ? diagnosis.details.evidence :
     (hypothesis ? (index.children.get(hypothesis.key) ?? []).filter(row =>
       row.table === "hypothesis_evidence" && row.record.type === "supports"
@@ -222,7 +234,8 @@ function investigationSummary(index, entry) {
   const elapsed = diagnosed - opened;
   const attempts = related("budget_ledger").find(row => row.record.type === "model_calls")?.record.used;
   return {
-    investigator, conclusion, citations, checks, fallback: fallback?.title, incomplete: incomplete?.title,
+    investigator, conclusion, citations, checks, dependencies: [...dependencies.values()],
+    fallback: fallback?.title, incomplete: incomplete?.title,
     elapsed: Number.isFinite(elapsed) && elapsed >= 0 ? (elapsed / 1000).toFixed(2) + " s" : null,
     modelAttempts: Number.isFinite(attempts) ? attempts : investigator === "Built-in rules" ? 0 : null
   };

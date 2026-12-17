@@ -11,7 +11,7 @@ import { ingestAlertmanager, readAlertNotification } from "./alertmanager.ts";
 import { ModelRequestFailure, scripted } from "./domain.ts";
 import { readDiskConfig, sampleConfiguredDisk, sampleDisk } from "./disk-pressure.ts";
 import { FixtureClient } from "./fixture-client.ts";
-import { ServiceMonitor, monitorIntervalMs, monitorStatus } from "./monitor.ts";
+import { monitorIntervalMs, monitorStatus, pollMonitoredServices } from "./monitor.ts";
 import { monitorConfigReader } from "./monitor-config.ts";
 import { makePiReasoner, makePiServiceReasoner, piModelSettings } from "./pi.ts";
 import { Runtime } from "./runtime.ts";
@@ -205,9 +205,7 @@ async function main() {
         let lastDiskError: string | undefined;
         await runLoop(async () => {
           const targets = await readMonitorTargets();
-          const samples = await Promise.all(targets.map(async target => ({
-            resource: target.id, sample: await new ServiceMonitor(store, target).poll()
-          })));
+          const samples = await pollMonitoredServices(store, targets);
           let diskSample: Awaited<ReturnType<typeof sampleConfiguredDisk>> | undefined;
           if (diskConfig) {
             try {

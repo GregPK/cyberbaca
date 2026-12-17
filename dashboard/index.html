@@ -121,6 +121,13 @@
                   <button class="reference" @click="open(citation)">{{ citation.title }}<span v-if="observationLabel(citation.record)"> · {{ observationLabel(citation.record) }}</span></button>
                 </li>
               </ul>
+              <h4 v-if="investigation.dependencies.length">Recorded dependency checks</h4>
+              <ul v-if="investigation.dependencies.length" class="investigation-links">
+                <li v-for="dependency in investigation.dependencies" :key="dependency.entry.key">
+                  <button class="reference" @click="open(dependency.entry)">{{ dependency.name }} · {{ dependency.finding }}</button>
+                  <button v-if="dependency.incident" class="reference" @click="open(dependency.incident)">Open related incident</button>
+                </li>
+              </ul>
             </section>
             <record-details :key="selected.key" :entry="selected" :children-of="childrenOf" :references-of="referencesOf" @open="open"></record-details>
           </aside>

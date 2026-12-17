@@ -14,6 +14,7 @@ export type MonitorTarget = {
   probe: HttpProbe;
   upstream?: HttpProbe;
   container?: ContainerSelector;
+  dependsOn?: string[];
 };
 
 const validId = /^[a-z][a-z0-9-]{0,62}$/;
@@ -54,7 +55,7 @@ export function parseMonitorConfig(raw: string): MonitorTarget[] {
   const { services } = object(parsed, "Monitor configuration");
   if (!Array.isArray(services)) throw new Error("Monitor configuration requires a services array");
   const ids = new Set(["svc-app", "svc-db"]);
-  return services.map((entry, index) => {
+  const targets = services.map((entry, index): MonitorTarget => {
     const label = "services[" + index + "]";
     const value = object(entry, label);
     if (typeof value.id !== "string" || !validId.test(value.id) || ids.has(value.id)) {
@@ -76,8 +77,21 @@ export function parseMonitorConfig(raw: string): MonitorTarget[] {
       }
       container = { name, project, service };
     }
-    return { id: value.id, name: value.name.trim(), probe, upstream, container };
+    const dependsOn = value.dependsOn;
+    if (dependsOn !== undefined && (!Array.isArray(dependsOn) ||
+        !dependsOn.every(id => typeof id === "string" && validId.test(id) && id !== value.id) ||
+        new Set(dependsOn).size !== dependsOn.length)) {
+      throw new Error(label + ".dependsOn must contain unique service IDs and cannot reference itself");
+    }
+    return { id: value.id, name: value.name.trim(), probe, upstream, container, ...(dependsOn && { dependsOn }) };
   });
+  const configured = new Set(targets.map(target => target.id));
+  for (const target of targets) {
+    for (const dependency of target.dependsOn ?? []) {
+      if (!configured.has(dependency)) throw new Error(target.id + " depends on an unconfigured service: " + dependency);
+    }
+  }
+  return targets;
 }
 
 // Keep a last known good configuration so a half-written edit cannot stop active checks.

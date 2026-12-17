@@ -346,7 +346,8 @@ export class Runtime {
   private loadServiceProgress(job: Job, target: MonitorTarget, sample: HttpSample, now: number) {
     const id = job.incident_id;
     this.store.run("UPDATE tool_calls SET status='interrupted', fingerprint=id WHERE incident_id=? AND status='running'", id);
-    const fingerprint = createHash("sha256").update(JSON.stringify(target)).digest("hex");
+    const fingerprint = createHash("sha256").update(JSON.stringify(target, (key, value) =>
+      key === "dependsOn" ? undefined : value)).digest("hex");
     const proxy = this.saveMonitoredCheck(id, sample, now, fingerprint);
     if (proxy.configFingerprint !== fingerprint) {
       this.endServiceInvestigation(job, now, "Service configuration changed during the investigation");

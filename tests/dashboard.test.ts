@@ -5,6 +5,25 @@ import { runInNewContext } from "node:vm";
 
 const script = readFileSync(new URL("../dashboard/app.js", import.meta.url), "utf8");
 
+test("the dashboard displays the latest dependency check and opens a recorded related incident", () => {
+  const summary = runInNewContext(script + `\nconst index = buildIndex(normalize(snapshot));
+    investigationSummary(index, index.byKey.get(recordKey("incidents", "client")))`, { snapshot: {
+    incidents: [{ id: "client" }, { id: "gateway" }],
+    evidence: [
+      { id: "earlier", incident_id: "client", source: "dependency_health",
+        result: { dependency_resource_id: "svc-gateway", finding: "healthy" } },
+      { id: "current", incident_id: "client", source: "dependency_health", result: {
+        dependency_resource_id: "svc-gateway", dependency_name: "Gateway", finding: "overlapping_failure",
+        related_incident_id: "gateway"
+      } }
+    ]
+  } });
+  assert.equal(summary.dependencies.length, 1);
+  assert.equal(summary.dependencies[0].entry.id, "current");
+  assert.equal(summary.dependencies[0].incident.id, "gateway");
+  assert.equal(summary.dependencies[0].finding, "Overlapping sustained failure");
+});
+
 test("the dashboard summarizes current fallback diagnoses and reads legacy citations", () => {
   const index = runInNewContext(script + "\nbuildIndex(normalize(snapshot))", { snapshot: {
     incidents: [
