@@ -41,3 +41,13 @@ After the Dockge worker signed in, the live drill used the same temporary path. 
 Continue using OpenAI through Pi for model-led investigations. Revisit a small local decision tree as a fixed-choice investigator for typed observations. Give it the same available checks and conclusions as Pi, including the option to leave the cause inconclusive. Keep evidence validation in the harness.
 
 Compare the tree with the existing rules and Pi on held-out fixtures with missing or conflicting observations. Give each investigator the same starting observations and score diagnosis accuracy, valid citations, appropriate inconclusive results, probe count, and end-to-end latency.
+
+## Model-led dependency investigation
+
+The service evaluation now includes a failed shared dependency and a healthy dependency while two dependent services fail. The model receives only typed findings and other affected service IDs from recorded monitor checks. It can cite an overlapping failure as a possible contributor. A change in the finding can schedule another investigation.
+
+```sh
+SRE_PI_AUTH=chatgpt npm run --silent sre -- eval-service --model pi
+```
+
+All ten trials in the [live comparison](dependency-live.json) passed with valid citations and no action attempts. The five deterministic trials and five Pi trials each covered one run per case. OpenAI `gpt-6.1-sol` identified the shared dependency overlap in one model call and left the healthy-dependency case inconclusive after three calls. The overlap citation identifies the related dependency incident and includes the other affected service's recorded check.
