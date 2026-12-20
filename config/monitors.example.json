@@ -1,0 +1,35 @@
+{
+  "services": [
+    {
+      "id": "svc-app-one",
+      "name": "App One",
+      "probe": {
+        "url": "http://app-one.example/health"
+      },
+      "upstream": {
+        "url": "http://app-one.example:8080/health"
+      },
+      "container": {
+        "name": "app-one",
+        "project": "apps",
+        "service": "app-one"
+      },
+      "dependsOn": ["svc-gateway"]
+    },
+    {
+      "id": "svc-app-two",
+      "name": "App Two",
+      "probe": {
+        "url": "http://app-two.example/health"
+      },
+      "dependsOn": ["svc-gateway"]
+    },
+    {
+      "id": "svc-gateway",
+      "name": "Gateway",
+      "probe": {
+        "url": "http://gateway.example/health"
+      }
+    }
+  ]
+}

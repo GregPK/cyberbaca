@@ -31,7 +31,9 @@ docker compose exec -T worker node src/cli.ts snapshot > homelab-sre-records.jso
 
 ### Monitor a service from configuration
 
-Replace the bundled pilot entries under `services` in [config/monitors.json](config/monitors.json) with your own, then set `COMPOSE_PROFILES=monitoring` in `.env` and run `docker compose up --build -d`. Keep each `id` stable so its samples and incident history stay linked. Give it a display `name` and a `probe.url`. Add an optional `upstream.url` for direct HTTP checks and an optional `container` with the exact Docker `name`, Compose `project`, and Compose `service`.
+Start with the [example monitor configuration](config/monitors.example.json). Edit the example URLs and container selectors for your own services, then save the resulting configuration as `config/monitors.json`. This active file initially contains the project's homelab pilot settings.
+
+Set `COMPOSE_PROFILES=monitoring` in `.env` and run `docker compose up --build -d`. Keep each `id` stable so its samples and incident history stay linked. Give it a display `name` and a `probe.url`. Add an optional `upstream.url` for direct HTTP checks and an optional `container` with the exact Docker `name`, Compose `project`, and Compose `service`.
 
 The same monitor process checks all configured services about every 30 seconds and picks up config edits on its next cycle. An optional HTTP `connectAddress` pins the connection to an IP while preserving the original hostname in the HTTP request. `hostHeader` can override that value for applications that require a specific host.
 
