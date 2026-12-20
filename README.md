@@ -1,5 +1,7 @@
 # Cyberbaca
 
+[![CI](https://github.com/GregPK/cyberbaca/actions/workflows/ci.yml/badge.svg)](https://github.com/GregPK/cyberbaca/actions/workflows/ci.yml)
+
 Cyberbaca is a TypeScript harness for incident response. It turns a failed health check or an incoming alert into an investigation with a durable record of what the worker observed, what it concluded, and what happened next. A replacement worker can resume an investigation from SQLite after a crash.
 
 ## Getting started
