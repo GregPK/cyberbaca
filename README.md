@@ -10,6 +10,8 @@ Explore a sample incident and follow its evidence, actions, and recovery checks 
 
 To try the workflow yourself, use Node.js 24 or newer and follow the demo to inject a database outage and resume verification after stopping the worker. [Runnable demo](DEMO.md)
 
+[![Sample incident dashboard showing a database outage awaiting approval](docs/images/dashboard.png)](https://gregpk.github.io/cyberbaca/dashboard/)
+
 ## What it does
 
 - **Investigates with evidence.** The worker collects typed observations from HTTP probes and container state. Built-in rules or Pi can guide an investigation. The runtime validates conclusions against the evidence it recorded.
