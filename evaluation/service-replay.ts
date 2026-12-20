@@ -1,6 +1,6 @@
 import { serviceObservation } from "../src/service-diagnostics.ts";
 import type { ServiceToolResult } from "../src/service-diagnostics.ts";
-import { parseServiceDecision, serviceCauses, serviceHypotheses, serviceTools, validateServiceConclusion } from "../src/service-investigation.ts";
+import { dependencyObservation, maxDependencyObservations, parseServiceDecision, serviceCauses, serviceHypotheses, serviceTools, validateServiceConclusion } from "../src/service-investigation.ts";
 import type { ServiceCause, ServiceContext, ServiceObservation, ServiceReasoner } from "../src/service-investigation.ts";
 import type { readSnapshot } from "../src/records.ts";
 
@@ -37,12 +37,22 @@ export async function replayService(snapshot: Snapshot, incidentId: string, reas
       throw new Error("Invalid recorded diagnostic signal");
     }
   }
-  if (!proxy || !observations.length) throw new Error("The incident has no comparable service diagnostics");
+  const recordedDependencies = (diagnosis.details as { dependency_evidence?: unknown } | null)?.dependency_evidence;
+  const dependencyIds = Array.isArray(recordedDependencies) ? recordedDependencies.slice(0, maxDependencyObservations) : [];
+  const dependencies = dependencyIds.map((id, index) => {
+    const row = rows.find(entry => entry.id === id && entry.source === "dependency_health");
+    const observation = dependencyObservation("dependency-" + (index + 1), row?.result);
+    if (!observation) throw new Error("Invalid recorded dependency evidence");
+    return { ...observation, resourceId: "resource-" + (index + 1),
+      ...(observation.affectedResources ? { affectedResources: observation.affectedResources.map((_, peer) => "peer-" + (peer + 1)) } : {}) };
+  });
+  if (!proxy || (!observations.length && !dependencies.length)) throw new Error("The incident has no comparable service diagnostics");
 
   const context: ServiceContext = {
     monitoredHttpStatus: httpStatus((proxy.result as { http_status?: unknown } | null)?.http_status),
     available: observations.map(row => row.tool),
-    observations
+    observations,
+    ...(dependencies.length ? { dependencies } : {})
   };
   const hypotheses = serviceHypotheses(String(resource?.name ?? ""), observations, context.available);
   const recorded = (diagnosis.details as { cause?: unknown } | null)?.cause;
@@ -65,6 +75,7 @@ export async function replayService(snapshot: Snapshot, incidentId: string, reas
     agreement: accepted && decision.cause === deterministic,
     evidence_valid: accepted,
     observations,
+    ...(dependencies.length ? { dependencies } : {}),
     cited_observations: accepted ? decision.evidence : [],
     model_calls: 1,
     elapsed_ms: Math.round(performance.now() - began),

@@ -6,6 +6,7 @@ import type { MonitorTarget } from "./monitor-config.ts";
 
 const threshold = 3;
 export const monitorIntervalMs = 30_000;
+export const dependencyEvidenceMaxAgeMs = monitorIntervalMs * 3;
 const retention = 120;
 const dependencyEdgePrefix = "monitor-dependency:";
 
@@ -17,10 +18,11 @@ type MonitorState = {
 };
 
 export async function pollMonitoredServices(store: Store, targets: MonitorTarget[], clock = Date.now) {
-  const samples = await Promise.all(targets.map(async target => ({
-    resource: target.id, sample: await new ServiceMonitor(store, target, clock).poll()
-  })));
-  store.transaction(() => {
+  const readings = await Promise.all(targets.map(target => probeHttp(target.probe, clock)));
+  return store.transaction(() => {
+    const samples = targets.map((target, index) => ({
+      resource: target.id, sample: new ServiceMonitor(store, target, clock).record(readings[index])
+    }));
     const now = clock();
     const byId = new Map(targets.map(target => [target.id, target]));
     const observed = new Map(samples.map(({ resource, sample }) => [resource, sample]));
@@ -38,15 +40,15 @@ export async function pollMonitoredServices(store: Store, targets: MonitorTarget
           edge, target.id, upstream.id);
         const sample = observed.get(target.id);
         if (sample && sample.outcome !== "healthy") {
-          recordDependencyFinding(store, target.id, sample, upstream, observed.get(upstream.id), now);
+          recordDependencyFinding(store, target.id, sample, upstream, observed.get(upstream.id), targets, observed, now);
         }
       }
     }
     for (const row of store.all<{ id: string }>("SELECT id FROM resource_edges WHERE id GLOB ?", dependencyEdgePrefix + "*")) {
       if (!edges.has(row.id)) store.run("DELETE FROM resource_edges WHERE id=?", row.id);
     }
+    return samples;
   });
-  return samples;
 }
 
 function activeMonitorIncident(store: Store, resource: string) {
@@ -55,7 +57,7 @@ function activeMonitorIncident(store: Store, resource: string) {
 }
 
 function recordDependencyFinding(store: Store, resource: string, sample: Sample, upstream: MonitorTarget,
-  upstreamSample: Sample | null | undefined, now: number) {
+  upstreamSample: Sample | null | undefined, targets: MonitorTarget[], observed: Map<string, Sample | null>, now: number) {
   const incident = activeMonitorIncident(store, resource);
   if (!incident) return;
   const state = store.get<MonitorState>("SELECT * FROM monitor_state WHERE resource_id=?", resource);
@@ -69,15 +71,44 @@ function recordDependencyFinding(store: Store, resource: string, sample: Sample,
   const relatedIncident = current && current.outcome !== "healthy" && (upstreamState?.consecutive_failures ?? 0) >= threshold
     ? activeMonitorIncident(store, upstream.id) ?? null : null;
   const finding = relatedIncident ? "overlapping_failure" : current?.outcome === "healthy" ? "healthy" : "inconclusive";
-  const previous = store.get<{ finding: string; related_incident_id: string | null }>(`SELECT
-    json_extract(result,'$.finding') AS finding, json_extract(result,'$.related_incident_id') AS related_incident_id
+  const peers = relatedIncident && current ? targets.flatMap(peer => {
+    if (peer.id === resource || !peer.dependsOn?.includes(upstream.id)) return [];
+    const check = observed.get(peer.id);
+    if (!check || check.outcome === "healthy" || Math.abs(check.timestamp - current.timestamp) > monitorIntervalMs) return [];
+    const peerIncident = activeMonitorIncident(store, peer.id);
+    return peerIncident ? [{ resource_id: peer.id, incident_id: peerIncident, check: exportCheck(check) }] : [];
+  }) : [];
+  const peerIds = peers.map(peer => peer.incident_id).sort();
+  const previous = store.get<{ finding: string; related_incident_id: string | null; observed_at: number;
+    service_endpoint: string; dependency_endpoint: string | null; peer_ids: string | null }>(`SELECT observed_at,
+    json_extract(result,'$.finding') AS finding, json_extract(result,'$.related_incident_id') AS related_incident_id,
+    json_extract(result,'$.service_check.endpoint') AS service_endpoint,
+    json_extract(result,'$.dependency_check.endpoint') AS dependency_endpoint,
+    json_extract(result,'$.peer_incident_ids') AS peer_ids
     FROM evidence WHERE incident_id=? AND source='dependency_health' AND json_extract(result,'$.dependency_resource_id')=?
     ORDER BY rowid DESC LIMIT 1`, incident, upstream.id);
-  if (previous?.finding === finding && previous.related_incident_id === relatedIncident) return;
+  const changed = previous?.finding !== finding || previous.related_incident_id !== relatedIncident ||
+    previous.service_endpoint !== sample.endpoint || previous.dependency_endpoint !== (current?.endpoint ?? null) ||
+    (previous.peer_ids ?? "[]") !== JSON.stringify(peerIds);
+  let resume = changed;
+  if (!changed) {
+    if (sample.timestamp - previous!.observed_at <= monitorIntervalMs * 2) return;
+    const job = store.get<{ status: string }>("SELECT status FROM jobs WHERE incident_id=?", incident);
+    if (!job) return;
+    if (job.status === "done") {
+      const diagnosis = store.get<{ dependency_evidence: string | null }>(`SELECT
+        json_extract(details,'$.dependency_evidence') AS dependency_evidence FROM audit_events
+        WHERE incident_id=? AND type IN ('service_diagnosed','service_investigation_incomplete')
+        ORDER BY rowid DESC LIMIT 1`, incident);
+      if (diagnosis?.dependency_evidence) return;
+      resume = true;
+    }
+  }
 
   const evidence = store.saveEvidence(incident, "Dependency check for " + upstream.name, "dependency_health", {
     finding, dependency_resource_id: upstream.id, dependency_name: upstream.name,
-    related_incident_id: relatedIncident, service_check: exportCheck(sample), dependency_check: current && exportCheck(current)
+    related_incident_id: relatedIncident, service_check: exportCheck(sample), dependency_check: current && exportCheck(current),
+    peer_incident_ids: peerIds, peer_checks: peers
   }, sample.timestamp, now, "Declared dependency and recorded HTTP checks");
   const claim = "HTTP failure overlapped with a sustained failure of dependency " + upstream.id;
   const hypothesis = store.get<{ id: string }>("SELECT id FROM hypotheses WHERE incident_id=? AND claim=?", incident, claim);
@@ -86,6 +117,10 @@ function recordDependencyFinding(store: Store, resource: string, sample: Sample,
   const relation = relatedIncident ? "supports" : finding === "healthy" ? "contradicts" : "examined";
   store.saveHypothesis(incident, claim, status, now, [[evidence, relation]]);
   store.audit(now, incident, "dependency_checked", "Recorded dependency check for " + upstream.name, null, { evidence_id: evidence });
+  if (resume) {
+    store.run(`UPDATE jobs SET status='queued', due_at=?, version=version+1
+      WHERE incident_id=? AND continuation='inspect_http_service' AND status='done'`, now, incident);
+  }
 }
 
 function exportCheck(sample: Sample) {
@@ -120,7 +155,8 @@ export class ServiceMonitor {
     return this.store.transaction(() => this.record(sample));
   }
 
-  private record(sample: Sample) {
+  // The caller records samples and their dependency findings in one transaction.
+  record(sample: Sample) {
     const { id: resource, name } = this.target;
     const correlation = "monitor:" + resource;
     const { timestamp: now, endpoint } = sample;
@@ -167,7 +203,7 @@ export class ServiceMonitor {
   }
 
   private queueInvestigation(incident: string, now: number) {
-    if (this.target.container || this.target.upstream) {
+    if (this.target.container || this.target.upstream || this.target.dependsOn?.length) {
       this.store.run(`INSERT OR IGNORE INTO jobs (id, incident_id, continuation, due_at, status)
         VALUES (?, ?, 'inspect_http_service', ?, 'queued')`, randomUUID(), incident, now);
     }

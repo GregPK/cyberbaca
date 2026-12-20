@@ -63,6 +63,15 @@ Add a `dependsOn` list to a service in `config/monitors.json`. Use the IDs of ot
 
 Open a service incident and look for **Recorded dependency checks**. When both failures overlap and the dependency has its own open incident, select **Open related incident**. Each incident closes on its own recovery checks.
 
+The service investigator receives up to eight recent dependency findings alongside its local diagnostic observations. Each overlap includes other affected services with failed checks in the same polling cycle. Pi can identify a dependency as a possible contributor by citing a recorded overlapping failure. The harness checks the citation, and changes in dependency status or affected services can reopen the investigation while the service incident is active. The overlap describes observed failures on declared dependencies. Establishing causation can require further checks.
+
+Run the controlled dependency scenarios with or without Pi.
+
+```sh
+npm run --silent sre -- eval-service --scenario dependency_overlap
+SRE_PI_AUTH=chatgpt npm run --silent sre -- eval-service --model pi --scenario healthy_dependency
+```
+
 ### Investigate disk pressure
 
 Take a filesystem sample on the machine that can see the target filesystem. Use a stable resource ID starting with `disk-`, a path on that filesystem, and a threshold percentage. Run the sampler periodically to build a history. The sampler opens an incident when usage reaches the threshold and resolves it when a later sample is below the configured threshold.

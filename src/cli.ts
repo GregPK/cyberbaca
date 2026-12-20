@@ -34,7 +34,7 @@ const help = `Usage: npm run --silent sre -- <command> [options]
   eval [--model scripted|pi] [--scenario NAME] [--variant all|baseline|structured|enhanced]
        [--interruption none|after-diagnostic|both]
   eval-recovery [--model scripted|pi] [--trials N]
-  eval-service [--model scripted|pi] [--scenario container_stopped|proxy_failure|stale_container_state]
+  eval-service [--model scripted|pi] [--scenario NAME]
   eval-service --model pi --shadow [--trials N] [--scenario NAME]
   eval-service --model pi --snapshot FILE --incident ID
   shadow-service (reads SRE_SHADOW_RECORDS_URL and SRE_SHADOW_RESOURCES)

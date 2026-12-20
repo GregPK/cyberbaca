@@ -5,9 +5,10 @@ import type { Cause, Decision, Fixture, Observation, Reasoner, Tool, Verificatio
 import { Store } from "./store.ts";
 import type { Action, EvidenceLink, Incident, Job } from "./store.ts";
 import type { MonitorTarget } from "./monitor-config.ts";
+import { dependencyEvidenceMaxAgeMs } from "./monitor.ts";
 import { inspectServiceTool, serviceObservation, toolsForService } from "./service-diagnostics.ts";
 import type { HttpSample, ServiceToolResult } from "./service-diagnostics.ts";
-import { parseServiceDecision, serviceHypotheses, validateServiceConclusion } from "./service-investigation.ts";
+import { dependencyObservation, maxDependencyObservations, parseServiceDecision, serviceHypotheses, supportedServiceHypothesis, validateServiceConclusion } from "./service-investigation.ts";
 import type { ServiceContext, ServiceObservation, ServiceReasoner, ServiceTool } from "./service-investigation.ts";
 
 const contract = Object.freeze({ name: "restart_database", version: 1, target: "svc-db" });
@@ -311,16 +312,24 @@ export class Runtime {
         const observation = serviceObservation(evidence, result.tool, result.result);
         if (observation) observations.push(observation);
       }
-      const hypotheses = serviceHypotheses(target.name, observations, available);
+      const dependencies = this.readServiceDependencies(incident.id, target, now);
+      if (!observations.length && !dependencies.length) {
+        this.endServiceInvestigation(job, now, "No current dependency observations are available");
+        return;
+      }
+      const hypotheses = serviceHypotheses(target.name, observations, available, dependencies);
       for (const hypothesis of hypotheses) {
         this.store.saveHypothesis(incident.id, hypothesis.claim, hypothesis.status, now, [[proxy.id, "context"], ...hypothesis.links]);
       }
-      const supported = hypotheses.find(hypothesis => hypothesis.status === "supported");
+      const supported = hypotheses.find(hypothesis => hypothesis.status === "supported" && hypothesis.cause === "container_stopped") ??
+        hypotheses.find(hypothesis => hypothesis.status === "supported" && hypothesis.cause === "dependency_overlap") ??
+        hypotheses.find(hypothesis => hypothesis.status === "supported");
       const evidence = supported ? supported.links.filter(([id, relation]) => id && relation === "supports").map(([id]) => id) :
-        observations.map(entry => entry.id);
+        [...observations, ...dependencies].map(entry => entry.id);
       const title = fallback ? "Recorded read-only service hypotheses after model fallback" : "Recorded read-only service hypotheses";
       this.store.audit(now, incident.id, "service_diagnosed", title, null,
-        { cause: supported?.cause ?? "inconclusive", evidence });
+        { cause: supported?.cause ?? "inconclusive", evidence,
+          ...(dependencies.length ? { dependency_evidence: dependencies.map(entry => entry.id) } : {}) });
       this.complete(job);
     });
   }
@@ -341,6 +350,21 @@ export class Runtime {
 
   private saveServiceEvidence(id: string, call: string, result: ServiceToolResult, now: number) {
     return this.store.saveEvidence(id, result.title, result.tool, result.result, result.observed, now, result.provenance, call);
+  }
+
+  private readServiceDependencies(incident: string, target: MonitorTarget, now: number) {
+    const observations = (target.dependsOn ?? []).flatMap(resourceId => {
+      const row = this.store.get<{ id: string; observed_at: number; result: string }>(`SELECT id, observed_at, result FROM evidence
+        WHERE incident_id=? AND source='dependency_health' AND json_extract(result,'$.dependency_resource_id')=?
+        AND EXISTS (SELECT 1 FROM resource_edges WHERE source_resource_id=? AND target_resource_id=? AND type='DEPENDS_ON')
+        ORDER BY rowid DESC LIMIT 1`, incident, resourceId, target.id, resourceId);
+      if (!row || row.observed_at > now || now - row.observed_at > dependencyEvidenceMaxAgeMs) return [];
+      const observation = dependencyObservation(row.id, JSON.parse(row.result));
+      return observation ? [observation] : [];
+    });
+    return observations.sort((left, right) =>
+      Number(right.finding === "overlapping_failure") - Number(left.finding === "overlapping_failure"))
+      .slice(0, maxDependencyObservations);
   }
 
   private loadServiceProgress(job: Job, target: MonitorTarget, sample: HttpSample, now: number) {
@@ -369,15 +393,21 @@ export class Runtime {
     const step = this.owned(job, now => {
       const progress = this.loadServiceProgress(job, target, sample, now);
       if (!progress) return;
+      const { proxy, available, observations } = progress;
+      const dependencies = this.readServiceDependencies(id, target, now);
+      if (!available.length && !dependencies.length) {
+        this.endServiceInvestigation(job, now, "No current dependency observations are available");
+        return;
+      }
       if (!this.spend(id, "model_calls", 1, now) || !this.spend(id, "input_tokens", 4000, now) || !this.spend(id, "output_tokens", 512, now)) {
         this.fallbackServiceInvestigation(job, now, "Model budget exhausted");
         return;
       }
-      const { proxy, available, observations } = progress;
       const previous = this.store.get<{ type: string; title: string }>(`SELECT type, title FROM audit_events
         WHERE incident_id=? AND type IN ('service_decision_rejected','service_model_decision') ORDER BY rowid DESC LIMIT 1`, id);
       const feedback = previous?.type === "service_decision_rejected" ? previous.title : undefined;
-      const context: ServiceContext = { monitoredHttpStatus: proxy.httpStatus, available, observations, feedback };
+      const context: ServiceContext = { monitoredHttpStatus: proxy.httpStatus, available, observations, feedback,
+        ...(dependencies.length ? { dependencies } : {}) };
       return { context, proxy };
     });
     if (!step) return;
@@ -395,6 +425,12 @@ export class Runtime {
     const decision = parseServiceDecision(response?.decision);
     const call = this.owned(job, now => {
       this.store.audit(now, id, "service_model_decision", decision?.kind ?? "Invalid service decision", null, { usage: response?.usage });
+      const dependencies = this.readServiceDependencies(id, target, now);
+      if (JSON.stringify(dependencies) !== JSON.stringify(context.dependencies ?? [])) {
+        this.store.audit(now, id, "service_dependency_changed", "Dependency evidence changed while the model was deciding");
+        this.schedule(job, job.continuation, now);
+        return;
+      }
       if (!decision) {
         this.retryServiceDecision(job, now, "service_decision_rejected", "Invalid diagnostic decision", 1);
       } else if (decision.kind === "conclude_service") {
@@ -402,15 +438,15 @@ export class Runtime {
           this.retryServiceDecision(job, now, "service_decision_rejected", "Conclusion lacks matching evidence from this investigation", 1);
           return;
         }
-        const hypothesis = serviceHypotheses(target.name, context.observations, context.available)
-          .find(row => row.cause === decision.cause);
+        const hypothesis = supportedServiceHypothesis(target.name, decision, context);
         this.store.saveHypothesis(id, hypothesis?.claim ?? "Available evidence does not establish a cause",
           hypothesis ? "supported" : "inconclusive", now, [[proxy.id, "context"], ...decision.evidence.map((reference): EvidenceLink => {
             const relation = hypothesis?.links.find(([evidence]) => evidence === reference)?.[1];
             return [reference, relation === "supports" ? "supports" : "examined"];
           })]);
         this.store.audit(now, id, "service_diagnosed", "Recorded evidence-checked service conclusion", null,
-          { cause: decision.cause, evidence: decision.evidence });
+          { cause: decision.cause, evidence: decision.evidence,
+            ...(dependencies.length ? { dependency_evidence: dependencies.map(entry => entry.id) } : {}) });
         this.complete(job);
       } else if (!context.available.includes(decision.tool) || context.observations.some(row => row.tool === decision.tool)) {
         this.retryServiceDecision(job, now, "service_decision_rejected", "Diagnostic is unavailable or already recorded", 1);

@@ -8,7 +8,7 @@ import { compareServiceIncidents } from "../evaluation/service-shadow.ts";
 import { evaluateShadowTrials } from "../evaluation/services.ts";
 import { Lab } from "../fixtures/lab.ts";
 import { ModelRequestFailure, scripted } from "../src/domain.ts";
-import { ServiceMonitor, monitorIntervalMs } from "../src/monitor.ts";
+import { ServiceMonitor, monitorIntervalMs, pollMonitoredServices } from "../src/monitor.ts";
 import { parseMonitorConfig } from "../src/monitor-config.ts";
 import { Runtime } from "../src/runtime.ts";
 import { parseServiceDecision, validateServiceConclusion } from "../src/service-investigation.ts";
@@ -31,6 +31,20 @@ test("the shadow scorecard distinguishes a correct cause from valid citations", 
     agreements: 1
   }]);
   assert.ok(results.every(row => row.side_effects === 0));
+});
+
+test("the dependency shadow trial replays typed dependency evidence and validates the citation", async () => {
+  const { scorecard, results } = await evaluateShadowTrials({
+    async decide(context) {
+      assert.deepEqual(context.dependencies, [{
+        id: "dependency-1", resourceId: "resource-1", finding: "overlapping_failure", affectedResources: ["peer-1"]
+      }]);
+      return { decision: { kind: "conclude_service", cause: "dependency_overlap", evidence: ["dependency-1"] } };
+    }
+  }, 1, "dependency_overlap");
+  assert.equal(scorecard[0].shadow.correct_with_valid_evidence, 1);
+  assert.equal(scorecard[0].agreements, 1);
+  assert.equal(results[0].side_effects, 0);
 });
 
 test("service replay gives Pi only typed observations and checks its citations", async () => {
@@ -117,6 +131,111 @@ test("service conclusions require present evidence and stale state stays inconcl
   context.observations[0] = { id: "state-1", tool: "container_state", signal: "running" };
   assert.equal(validateServiceConclusion({ kind: "conclude_service", cause: "running_upstream_failed", evidence: ["upstream-1"] }, context), false);
   assert.equal(validateServiceConclusion({ kind: "conclude_service", cause: "running_upstream_failed", evidence: ["state-1", "upstream-1"] }, context), true);
+});
+
+test("Pi investigates a declared common dependency, rejects unrelated citations, and revises the finding after recovery", async t => {
+  const store = new Store(":memory:");
+  const lab = new Lab();
+  t.after(() => { store.close(); lab.close(); });
+  const targets = parseMonitorConfig(JSON.stringify({ services: ["app-one", "app-two", "gateway"].map(id => ({
+    id, name: id, probe: { url: "http://local.test/" + id }, ...(id === "gateway" ? {} : { dependsOn: ["gateway"] })
+  })) }));
+  let now = Date.now();
+  let gatewayStatus = 200;
+  const clock = () => now;
+  t.mock.method(globalThis, "fetch", async (url: URL) => new Response(null, {
+    status: url.pathname === "/gateway" ? gatewayStatus : 503
+  }));
+  async function poll(times: number) {
+    for (let count = 0; count < times; count++) {
+      now += monitorIntervalMs;
+      await pollMonitoredServices(store, targets, clock);
+    }
+  }
+  const oldEvidence = new Set<string>();
+  const rejected = new Set<string>();
+  const runtime = new Runtime(store, lab, scripted, {
+    clock, readMonitorTargets: async () => targets,
+    serviceReasoner: { async decide(context) {
+      const [dependency] = context.dependencies ?? [];
+      assert.equal(dependency.resourceId, "gateway");
+      assert.equal(context.available.length, 0);
+      if (dependency.finding === "overlapping_failure") {
+        assert.equal(dependency.affectedResources?.length, 1);
+        if (!rejected.has(dependency.id)) {
+          rejected.add(dependency.id);
+          return { decision: { kind: "conclude_service", cause: "dependency_overlap", evidence: [...oldEvidence].slice(0, 1) } };
+        }
+        return { decision: { kind: "conclude_service", cause: "dependency_overlap", evidence: [dependency.id] } };
+      }
+      oldEvidence.add(dependency.id);
+      return { decision: { kind: "conclude_service", cause: "inconclusive", evidence: [dependency.id] } };
+    } }
+  });
+  async function drain() { for (let i = 0; i < 10 && await runtime.tick(); i++) { /* Run due investigation steps. */ } }
+  await poll(3);
+  await drain();
+  const conclusions = () => store.snapshot().audit_events.filter(row => row.type === "service_diagnosed");
+  assert.deepEqual(conclusions().map(row => row.details.cause), ["inconclusive", "inconclusive"]);
+  gatewayStatus = 503;
+  await poll(3);
+  await drain();
+  let records = store.snapshot();
+  const gateway = records.incidents.find(row => row.resource_id === "gateway")!;
+  const overlap = conclusions().filter(row => row.details.cause === "dependency_overlap");
+  assert.equal(overlap.length, 2);
+  assert.equal(records.audit_events.filter(row => row.type === "service_decision_rejected").length, 2);
+  for (const conclusion of overlap) {
+    const cited = records.evidence.find(row => row.id === conclusion.details.evidence[0])!;
+    assert.equal(cited.incident_id, conclusion.incident_id);
+    assert.equal(cited.result.related_incident_id, gateway.id);
+    assert.equal(cited.result.finding, "overlapping_failure");
+    assert.equal(cited.result.peer_checks.length, 1);
+    assert.notEqual(cited.result.peer_checks[0].incident_id, conclusion.incident_id);
+  }
+  gatewayStatus = 200;
+  await poll(3);
+  await drain();
+  records = store.snapshot();
+  assert.deepEqual(conclusions().slice(-2).map(row => row.details.cause), ["inconclusive", "inconclusive"]);
+  assert.ok(records.incidents.filter(row => row.resource_id !== "gateway").every(row => row.state === "INVESTIGATING"));
+  assert.equal(records.action_attempts.length, 0);
+});
+
+test("a dependency change during a model request invalidates the earlier overlap decision", async t => {
+  const store = new Store(":memory:");
+  const lab = new Lab();
+  t.after(() => { store.close(); lab.close(); });
+  const targets = parseMonitorConfig(JSON.stringify({ services: [
+    { id: "app", name: "App", probe: { url: "http://local.test/app" }, dependsOn: ["gateway"] },
+    { id: "gateway", name: "Gateway", probe: { url: "http://local.test/gateway" } }
+  ] }));
+  let now = Date.now();
+  let gatewayStatus = 503;
+  const clock = () => now;
+  t.mock.method(globalThis, "fetch", async (url: URL) => new Response(null, {
+    status: url.pathname === "/gateway" ? gatewayStatus : 503
+  }));
+  async function poll() { now += monitorIntervalMs; await pollMonitoredServices(store, targets, clock); }
+  for (let i = 0; i < 3; i++) await poll();
+  const runtime = new Runtime(store, lab, scripted, {
+    clock, readMonitorTargets: async () => targets,
+    serviceReasoner: { async decide(context) {
+      const [dependency] = context.dependencies ?? [];
+      if (dependency.finding === "overlapping_failure") {
+        gatewayStatus = 200;
+        await poll();
+        return { decision: { kind: "conclude_service", cause: "dependency_overlap", evidence: [dependency.id] } };
+      }
+      assert.equal(dependency.finding, "healthy");
+      return { decision: { kind: "conclude_service", cause: "inconclusive", evidence: [dependency.id] } };
+    } }
+  });
+  assert.equal(await runtime.tick(), true);
+  assert.equal(await runtime.tick(), true);
+  assert.equal(await runtime.tick(), false);
+  const diagnoses = store.snapshot().audit_events.filter(row => row.type === "service_diagnosed");
+  assert.deepEqual(diagnoses.map(row => row.details.cause), ["inconclusive"]);
 });
 
 test("the model investigates only selected service resources", async t => {

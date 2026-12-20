@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { scripted } from "../src/domain.ts";
 import { FixtureClient } from "../src/fixture-client.ts";
-import { ServiceMonitor, monitorIntervalMs } from "../src/monitor.ts";
+import { pollMonitoredServices, monitorIntervalMs } from "../src/monitor.ts";
 import { parseMonitorConfig } from "../src/monitor-config.ts";
 import { makePiServiceReasoner, piModelSettings } from "../src/pi.ts";
 import { Runtime } from "../src/runtime.ts";
@@ -16,15 +16,18 @@ import { compareServiceIncidents } from "./service-shadow.ts";
 const cases = {
   container_stopped: { directStatus: 503, stale: false, state: "exited", expected: "container_stopped" },
   proxy_failure: { directStatus: 200, stale: false, state: "running", expected: "upstream_healthy" },
-  stale_container_state: { directStatus: 503, stale: true, state: "exited", expected: "inconclusive" }
+  stale_container_state: { directStatus: 503, stale: true, state: "exited", expected: "inconclusive" },
+  dependency_overlap: { directStatus: 503, stale: true, state: "exited", expected: "dependency_overlap", dependencyStatus: 503 },
+  healthy_dependency: { directStatus: 503, stale: true, state: "exited", expected: "inconclusive", dependencyStatus: 200 }
 } as const;
 type Scenario = keyof typeof cases;
 const evaluationResource = "svc-eval-http";
 
-const requiredEvidence: Record<ServiceCause, ServiceTool[]> = {
+const requiredEvidence: Record<ServiceCause, (ServiceTool | "dependency_health")[]> = {
   container_stopped: ["container_state"],
   running_upstream_failed: ["container_state", "upstream_http"],
   upstream_healthy: ["upstream_http"],
+  dependency_overlap: ["dependency_health"],
   inconclusive: ["container_state", "upstream_http"]
 };
 
@@ -35,10 +38,12 @@ function selectedCases(requested?: string) {
 
 async function trial(scenario: Scenario, reasoner?: ServiceReasoner) {
   const { directStatus, state, stale, expected } = cases[scenario];
+  const dependencyStatus = "dependencyStatus" in cases[scenario] ? cases[scenario].dependencyStatus : undefined;
   const store = new Store(":memory:");
   const directory = mkdtempSync(join(tmpdir(), "cyberbaca-service-eval-"));
   const server = createServer((request, response) => {
-    response.writeHead(request.url === "/upstream" ? directStatus : 502).end();
+    response.writeHead(request.url === "/upstream" ? directStatus :
+      request.url === "/dependency" ? dependencyStatus ?? 200 : 502).end();
   });
   const began = performance.now();
 
@@ -49,15 +54,19 @@ async function trial(scenario: Scenario, reasoner?: ServiceReasoner) {
     if (!address || typeof address === "string") throw new Error("Missing evaluation fixture port");
     const origin = "http://127.0.0.1:" + address.port;
     const selector = { name: "test-service", project: "fixture", service: "test-service" };
-    const [target] = parseMonitorConfig(JSON.stringify({ services: [{
+    const services = parseMonitorConfig(JSON.stringify({ services: [{
       id: evaluationResource, name: "Evaluation service", probe: { url: origin + "/proxy" },
-      upstream: { url: origin + "/upstream" }, container: selector
-    }] }));
+      upstream: { url: origin + "/upstream" }, container: selector,
+      ...(dependencyStatus !== undefined ? { dependsOn: ["svc-eval-dependency"] } : {})
+    }, ...(dependencyStatus !== undefined ? [
+      { id: "svc-eval-dependency", name: "Evaluation dependency", probe: { url: origin + "/dependency" } },
+      { id: "svc-eval-peer", name: "Evaluation peer", probe: { url: origin + "/peer" }, dependsOn: ["svc-eval-dependency"] }
+    ] : [])] }));
+    const [target] = services;
 
     let now = Date.now();
     const clock = () => now;
-    const monitor = new ServiceMonitor(store, target, clock);
-    for (let count = 0; count < 3; count++) { await monitor.poll(); if (count < 2) now += monitorIntervalMs; }
+    for (let count = 0; count < 3; count++) { await pollMonitoredServices(store, services, clock); if (count < 2) now += monitorIntervalMs; }
     writeFileSync(join(directory, target.id + ".json"), JSON.stringify({
       container_name: selector.name, project: selector.project, service: selector.service,
       state, started_at: new Date(now - 120_000).toISOString(),
@@ -66,7 +75,8 @@ async function trial(scenario: Scenario, reasoner?: ServiceReasoner) {
     }));
 
     const runtime = new Runtime(store, new FixtureClient(origin), scripted, {
-      clock, readMonitorTargets: async () => [target], monitorTelemetryDir: directory, serviceReasoner: reasoner
+      clock, readMonitorTargets: async () => services, monitorTelemetryDir: directory, serviceReasoner: reasoner,
+      modelServiceIds: new Set([evaluationResource])
     });
     for (let step = 0; step < 32; step++) {
       if (!(await runtime.tick())) {
@@ -77,7 +87,8 @@ async function trial(scenario: Scenario, reasoner?: ServiceReasoner) {
     }
 
     const trace = store.snapshot();
-    const conclusion = trace.audit_events.find(row => row.type === "service_diagnosed")?.details as
+    const incident = trace.incidents.find(row => row.resource_id === evaluationResource);
+    const conclusion = trace.audit_events.find(row => row.type === "service_diagnosed" && row.incident_id === incident?.id)?.details as
       { cause: ServiceCause; evidence: string[] } | undefined;
     const linked = conclusion?.evidence.every(id => trace.evidence.some(row => row.id === id) &&
       trace.hypothesis_evidence.some(row => row.evidence_id === id && (conclusion.cause === "inconclusive" || row.type === "supports")));
@@ -132,8 +143,9 @@ export async function evaluateShadowTrials(reasoner: ServiceReasoner, repeats: n
         const recorded = await trial(scenario);
         const [shadow] = await compareServiceIncidents(recorded.trace, resources, database, reasoner);
         const comparison = shadow && "proposed_cause" in shadow ? shadow : null;
-        const citedTools = comparison?.observations.filter(row => comparison.cited_observations.includes(row.id))
+        const citedTools: (ServiceTool | "dependency_health")[] = comparison?.observations.filter(row => comparison.cited_observations.includes(row.id))
           .map(row => row.tool) ?? [];
+        if (comparison?.dependencies?.some(row => comparison.cited_observations.includes(row.id))) citedTools.push("dependency_health");
         const proposed = comparison?.proposed_cause ?? null;
         results.push({
           scenario, repetition, expected,

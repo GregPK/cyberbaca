@@ -1,7 +1,7 @@
 import { causes, ModelRequestFailure, toolSignals, tools } from "./domain.ts";
 import type { Cause, Context, Fixture, Reasoner, Usage } from "./domain.ts";
 import type { Tool as PiTool } from "@earendil-works/pi-ai";
-import { serviceCauses, serviceTools } from "./service-investigation.ts";
+import { maxServiceCitations, serviceCauses, serviceTools } from "./service-investigation.ts";
 import type { ServiceContext, ServiceReasoner } from "./service-investigation.ts";
 
 export function piModelSettings() {
@@ -125,7 +125,7 @@ export async function makePiServiceReasoner(): Promise<ServiceReasoner> {
         description: "Submit one conclusion with IDs of its supporting diagnostic observations. Use inconclusive when the available facts cannot establish a cause.",
         parameters: Type.Object({
           cause: Type.Union(serviceCauses.map(cause => Type.Literal(cause))),
-          evidence: Type.Array(Type.String(), { minItems: 1, maxItems: 2 })
+          evidence: Type.Array(Type.String(), { minItems: 1, maxItems: maxServiceCitations })
         }, { additionalProperties: false })
       }];
       if (remaining.length) commands.push({
@@ -139,7 +139,8 @@ export async function makePiServiceReasoner(): Promise<ServiceReasoner> {
         "Gather evidence before concluding, and stop as soon as it supports a conclusion. " +
         "container_stopped requires a stopped container observation. running_upstream_failed requires a running container and a failed direct probe. " +
         "upstream_healthy requires a successful direct probe. Do not infer a stopped container from a failed probe or unknown container state. " +
-        "If all configured checks are recorded and no cause is supported, choose inconclusive and cite all their IDs. " +
+        "Dependency observations come from paired monitor checks. affectedResources lists other services with overlapping failed checks on the same declared dependency. A dependency_overlap conclusion requires citing a dependency observation with finding overlapping_failure. It identifies a possible contributor based on timing and declared topology. It does not establish a causal mechanism. " +
+        "If all configured checks are recorded and no cause is supported, choose inconclusive and cite every diagnostic and dependency observation ID. " +
         "Use exact observation IDs. Feedback describes a previously rejected decision.", commands);
     }
   };

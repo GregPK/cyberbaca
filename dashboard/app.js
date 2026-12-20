@@ -149,6 +149,7 @@ const diagnosisLabels = {
   container_stopped: "Container stopped",
   running_upstream_failed: "Container running, direct endpoint failed",
   upstream_healthy: "Direct endpoint healthy",
+  dependency_overlap: "Possible shared dependency failure",
   disk_pressure: "Filesystem usage reached the threshold",
   disk_below_threshold: "Filesystem usage below the threshold",
   inconclusive: "Inconclusive"
