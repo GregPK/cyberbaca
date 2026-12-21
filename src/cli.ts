@@ -16,6 +16,7 @@ import { monitorConfigReader } from "./monitor-config.ts";
 import { makePiReasoner, makePiServiceReasoner, piModelSettings } from "./pi.ts";
 import { Runtime } from "./runtime.ts";
 import { Store } from "./store.ts";
+import { getRunbook, proposeRunbook, reviewRunbook, validateRunbook } from "./runbooks.ts";
 import type { ServiceReasoner } from "./service-investigation.ts";
 
 const help = `Usage: npm run --silent sre -- <command> [options]
@@ -29,11 +30,14 @@ const help = `Usage: npm run --silent sre -- <command> [options]
   incident list | show ID | cancel ID
   action review ID | approve ID | reject ID
   mutations enable | disable
+  runbook propose INCIDENT_ID | validate RUNBOOK_ID VALIDATION_INCIDENT_ID
+  runbook list | show RUNBOOK_ID | approve RUNBOOK_ID | disable RUNBOOK_ID
   snapshot
   auth login | logout
   eval [--model scripted|pi] [--scenario NAME] [--variant all|baseline|structured|enhanced]
        [--interruption none|after-diagnostic|both]
   eval-recovery [--model scripted|pi] [--trials N]
+  eval-runbooks [--model scripted|pi]
   eval-service [--model scripted|pi] [--scenario NAME]
   eval-service --model pi --shadow [--trials N] [--scenario NAME]
   eval-service --model pi --snapshot FILE --incident ID
@@ -104,6 +108,11 @@ async function main() {
     print(await evaluateRecovery(values.model === "pi", Number(values.trials ?? "1")));
     return;
   }
+  if (command === "eval-runbooks") {
+    const { evaluateRunbooks } = await import("../evaluation/runbooks.ts");
+    print(await evaluateRunbooks(values.model === "pi"));
+    return;
+  }
   if (command === "eval-service") {
     if (values.shadow || values.trials !== undefined) {
       const trials = Number(values.trials ?? "1");
@@ -162,6 +171,18 @@ async function main() {
   const store = new Store(database);
   try {
     chmodSync(database, 0o600);
+    if (command === "runbook") {
+      if (subcommand === "list") print(store.snapshot().service_runbooks);
+      else if (subcommand === "show" && id) {
+        getRunbook(store, id);
+        print(store.snapshot().service_runbooks.find(row => row.id === id));
+      } else if (subcommand === "propose" && id) print(proposeRunbook(store, id));
+      else if (subcommand === "validate" && id && positionals[3]) print(validateRunbook(store, id, positionals[3]));
+      else if (id && (subcommand === "approve" || subcommand === "disable")) {
+        print(reviewRunbook(store, id, subcommand === "approve" ? "approved" : "disabled", userInfo().username));
+      } else throw new Error("Use runbook propose, validate, list, show, approve, or disable");
+      return;
+    }
     if (command === "alert" && subcommand === "serve") {
       const diskConfig = process.env.SRE_DISK_CONFIG;
       const tokenFile = process.env.SRE_ALERT_TOKEN_FILE;
@@ -266,7 +287,8 @@ async function main() {
       print(Object.fromEntries(Object.entries(records).map(([table, rows]) => [table,
         rows.filter(row => row.incident_id === id || (table === "incidents" && row.id === id) ||
           actionIds.has(row.action_attempt_id) || hypothesisIds.has(row.hypothesis_id) ||
-          (table === "events" && eventIds.has(row.id)))
+          (table === "events" && eventIds.has(row.id)) ||
+          (table === "service_runbooks" && (row.source_incident_id === id || row.validation_incident_id === id)))
       ])));
     } else if (command === "incident" && subcommand === "cancel" && id) {
       runtime.cancel(id);

@@ -79,7 +79,7 @@ test("snapshot contains all record types and evidence links point to recorded ob
     trigger(runtime);
     await drain(runtime);
     const records = store.snapshot();
-    assert.equal(Object.keys(records).length, 16);
+    assert.equal(Object.keys(records).length, 17);
     assert.equal(records.hypotheses[0].claim, "dependency_down");
     assert.equal(records.hypothesis_evidence.length, 2);
     const evidence = new Set(records.evidence.map(row => row.id));

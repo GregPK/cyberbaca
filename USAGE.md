@@ -113,6 +113,33 @@ Route the disk alert to this receiver from Alertmanager on the same Docker netwo
 
 The opt-in `prometheus` Compose profile provides a reference deployment of Prometheus and Alertmanager on the same Docker network. Operators with an existing Alertmanager can enable just the `alerts` profile and configure their existing sender. To try the reference deployment, create a separate `.alert-secrets/metrics` token for the scrape and set `SRE_DISK_METRICS_TOKEN_PATH=./.alert-secrets/metrics` and `SRE_METRICS_TOKEN_FILE=/run/secrets/metrics-token`. Prometheus reads the current filesystem usage and configurable threshold every 15 seconds. The disk rule waits one minute above the threshold before sending an alert.
 
+## Reuse a diagnosis with a runbook
+
+A runbook can reuse an evidence-supported service diagnosis on a later incident for the same resource and monitor configuration. Create it from a resolved incident, validate it against a different resolved incident with the same supported diagnosis, then approve it using the operator CLI.
+
+```sh
+npm run --silent sre -- runbook propose SOURCE_INCIDENT_ID
+npm run --silent sre -- runbook validate RUNBOOK_ID VALIDATION_INCIDENT_ID
+npm run --silent sre -- runbook show RUNBOOK_ID
+npm run --silent sre -- runbook approve RUNBOOK_ID
+```
+
+Use the same runtime database throughout. The candidate records its source evidence and the typed checks required for the diagnosis. Validation replays the plan against the second incident and stores its supporting evidence. Choose incidents from the current monitor configuration with recorded diagnoses. A resource can have one approved runbook at a time.
+
+On the next failed health-check incident, the worker executes the approved checks and validates the result. A match records the runbook ID and its evidence in the dashboard. If the observations or configuration differ, the normal investigator resumes with the checks already collected. Service resolution still requires three successful monitored HTTP checks. Runbooks perform read-only diagnostics.
+
+```sh
+npm run --silent sre -- runbook list
+npm run --silent sre -- runbook disable RUNBOOK_ID
+```
+
+Evaluate the lifecycle and model call savings in a disposable fixture.
+
+```sh
+npm run --silent sre -- eval-runbooks
+SRE_PI_AUTH=chatgpt npm run --silent sre -- eval-runbooks --model pi
+```
+
 ## Use Pi for service investigation
 
 To try model-led investigation on one configured service, pass its resource ID to the worker. Other services continue through the deterministic investigator. Repeat `--service-resource` to include additional services, or omit it to use the model for every configured service.

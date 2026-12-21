@@ -2,7 +2,7 @@
 
 const groups = [
   { name: "Incidents", tables: ["incidents", "events", "incident_events", "hypotheses", "evidence", "hypothesis_evidence"] },
-  { name: "Execution", tables: ["jobs", "wait_conditions", "tool_calls", "action_attempts", "approvals"] },
+  { name: "Execution", tables: ["jobs", "wait_conditions", "tool_calls", "action_attempts", "approvals", "service_runbooks"] },
   { name: "Infrastructure", tables: ["resources", "resource_edges", "resource_locks", "budget_ledger", "audit_events"] }
 ];
 
@@ -18,6 +18,7 @@ const definitions = {
   tool_calls: { label: "Tool calls", singular: "Tool call" },
   action_attempts: { label: "Action attempts", singular: "Action attempt" },
   approvals: { label: "Approvals", singular: "Approval" },
+  service_runbooks: { label: "Runbooks", singular: "Runbook" },
   resources: { label: "Resources", singular: "Resource" },
   resource_edges: { label: "Resource edges", singular: "Resource edge" },
   resource_locks: { label: "Resource locks", singular: "Resource lock" },
@@ -30,6 +31,8 @@ const terminalStates = new Set(["RESOLVED", "ESCALATED", "CANCELED", "CANCELLED"
 const relationships = {
   incident_id: "incidents",
   parent_incident_id: "incidents",
+  source_incident_id: "incidents",
+  validation_incident_id: "incidents",
   event_id: "events",
   hypothesis_id: "hypotheses",
   evidence_id: "evidence",
@@ -37,6 +40,7 @@ const relationships = {
   job_id: "jobs",
   action_attempt_id: "action_attempts",
   resource_id: "resources",
+  dependency_resource_id: "resources",
   parent_resource_id: "resources",
   source_resource_id: "resources",
   target_resource_id: "resources"
@@ -53,6 +57,7 @@ const parentFields = {
   tool_calls: ["action_attempt_id", "incident_id"],
   action_attempts: ["incident_id", "resource_id"],
   approvals: ["action_attempt_id"],
+  service_runbooks: ["source_incident_id"],
   resources: ["parent_resource_id"],
   resource_edges: ["source_resource_id"],
   resource_locks: ["action_attempt_id", "resource_id"],
@@ -104,7 +109,7 @@ function formatDate(value) {
 
 function makeEntry(table, record) {
   const title = record.summary ?? record.claim ?? record.title ?? record.name ?? record.intent ??
-    record.continuation ?? record.contract ?? (record.type != null ? humanize(record.type) : definitions[table].singular);
+    record.continuation ?? record.contract ?? (table === "service_runbooks" ? humanize(record.cause) : record.type != null ? humanize(record.type) : definitions[table].singular);
   return {
     table,
     record,
@@ -180,6 +185,8 @@ function investigationSummary(index, entry) {
   const audit = related("audit_events").map(row => row.record);
   const diagnosis = audit.findLast(row => ["service_diagnosed", "disk_diagnosed"].includes(row.type));
   const fallback = audit.findLast(row => row.type === "service_model_fallback");
+  const runbookMismatch = audit.findLast(row => row.type === "service_runbook_mismatch");
+  const runbookId = diagnosis?.details?.runbook_id;
   const incomplete = audit.findLast(row => ["service_investigation_incomplete", "service_investigation_skipped",
     "disk_investigation_incomplete"].includes(row.type));
   const modelDecision = audit.some(row => ["service_model_decision", "service_model_error"].includes(row.type));
@@ -188,7 +195,9 @@ function investigationSummary(index, entry) {
   const conclusion = Object.hasOwn(diagnosisLabels, cause) ? diagnosisLabels[cause] :
     hypothesis?.title ?? (diagnosis && "Inconclusive");
   let investigator;
-  if (fallback || diagnosis?.title === "Recorded read-only service hypotheses after model fallback") {
+  if (diagnosis?.title === "Recorded validated runbook conclusion") {
+    investigator = "Validated runbook";
+  } else if (fallback || diagnosis?.title === "Recorded read-only service hypotheses after model fallback") {
     investigator = "Built-in rules (fallback)";
   } else if (diagnosis?.title === "Recorded evidence-checked service conclusion" || modelDecision) {
     investigator = "Pi";
@@ -236,9 +245,10 @@ function investigationSummary(index, entry) {
   const attempts = related("budget_ledger").find(row => row.record.type === "model_calls")?.record.used;
   return {
     investigator, conclusion, citations, checks, dependencies: [...dependencies.values()],
-    fallback: fallback?.title, incomplete: incomplete?.title,
+    fallback: fallback?.title, incomplete: incomplete?.title, runbookMismatch: runbookMismatch?.title,
+    runbook: validId(runbookId) ? index.byKey.get(recordKey("service_runbooks", runbookId)) : null,
     elapsed: Number.isFinite(elapsed) && elapsed >= 0 ? (elapsed / 1000).toFixed(2) + " s" : null,
-    modelAttempts: Number.isFinite(attempts) ? attempts : investigator === "Built-in rules" ? 0 : null
+    modelAttempts: Number.isFinite(attempts) ? attempts : ["Built-in rules", "Validated runbook"].includes(investigator) ? 0 : null
   };
 }
 
@@ -329,6 +339,11 @@ function startDashboard() {
         const links = Object.entries(relationships).map(([field, table]) => [table, entry.record[field]]);
         if (Array.isArray(entry.record.resource_ids)) {
           for (const id of entry.record.resource_ids) links.push(["resources", id]);
+        }
+        if (entry.table === "service_runbooks") {
+          for (const field of ["source_evidence", "validation_evidence"]) {
+            if (Array.isArray(entry.record[field])) for (const id of entry.record[field]) links.push(["evidence", id]);
+          }
         }
         const targets = new Map();
         for (const [table, id] of links) {

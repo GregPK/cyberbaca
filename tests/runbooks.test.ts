@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { Lab } from "../fixtures/lab.ts";
+import { scripted } from "../src/domain.ts";
+import { pollMonitoredServices, monitorIntervalMs } from "../src/monitor.ts";
+import { parseMonitorConfig } from "../src/monitor-config.ts";
+import { Runtime } from "../src/runtime.ts";
+import { proposeRunbook, reviewRunbook, validateRunbook } from "../src/runbooks.ts";
+import { Store } from "../src/store.ts";
+
+test("a reviewed runbook reuses a validated investigation with no model calls and falls back when observations differ", async t => {
+  const directory = mkdtempSync(join(tmpdir(), "cyberbaca-runbook-"));
+  const path = join(directory, "state.sqlite");
+  let store = new Store(path);
+  const lab = new Lab();
+  t.after(() => { store.close(); lab.close(); rmSync(directory, { recursive: true, force: true }); });
+  const targets = parseMonitorConfig(JSON.stringify({ services: [{
+    id: "svc-app-one", name: "App", probe: { url: "http://local.test/health" },
+    upstream: { url: "http://local.test/direct" }
+  }] }));
+  let now = Date.now();
+  let probeStatus = 503;
+  let directStatus = 200;
+  let modelCalls = 0;
+  let directCalls = 0;
+  const clock = () => now;
+  t.mock.method(globalThis, "fetch", async (url: URL) => {
+    if (url.pathname === "/direct") directCalls++;
+    return new Response(null, { status: url.pathname === "/direct" ? directStatus : probeStatus });
+  });
+  const options = { clock, readMonitorTargets: async () => targets, serviceReasoner: {
+    async decide(context: import("../src/service-investigation.ts").ServiceContext) {
+      modelCalls++;
+      const checked = context.observations.find(row => row.tool === "upstream_http");
+      if (!checked) return { decision: { kind: "check_service", tool: "upstream_http" } };
+      return { decision: { kind: "conclude_service", cause: checked.signal === "healthy" ? "upstream_healthy" : "inconclusive",
+        evidence: [checked.id] } };
+    }
+  } };
+  let runtime = new Runtime(store, lab, scripted, options);
+  async function poll(status: number) {
+    probeStatus = status;
+    for (let count = 0; count < 3; count++) { now += monitorIntervalMs; await pollMonitoredServices(store, targets, clock); }
+  }
+  async function drain() { for (let step = 0; step < 12 && await runtime.tick(); step++) { /* Process due work. */ } }
+  function latestIncident() { return String(store.snapshot().incidents.at(-1)!.id); }
+  function cause(id: string) {
+    return store.snapshot().audit_events.findLast(row => row.incident_id === id && row.type === "service_diagnosed")?.details.cause;
+  }
+  async function completeIncident(status: number) {
+    directStatus = status;
+    await poll(503); await drain();
+    const id = latestIncident();
+    await poll(200);
+    return id;
+  }
+
+  const source = await completeIncident(200);
+  assert.equal(cause(source), "upstream_healthy");
+  const candidate = proposeRunbook(store, source, now);
+  assert.equal(candidate.status, "candidate");
+  assert.throws(() => reviewRunbook(store, candidate.id, "approved", "tester", now), /validation/);
+  assert.throws(() => validateRunbook(store, candidate.id, source, now), /different/);
+  const different = await completeIncident(503);
+  assert.throws(() => validateRunbook(store, candidate.id, different, now), /supporting evidence|does not match/);
+  const validation = await completeIncident(200);
+  assert.equal(validateRunbook(store, candidate.id, validation, now).status, "validated");
+  assert.equal(reviewRunbook(store, candidate.id, "approved", "tester", now).status, "approved");
+
+  directStatus = 200;
+  await poll(503);
+  const recurring = latestIncident();
+  const priorModelCalls = modelCalls;
+  const priorDirectCalls = directCalls;
+  assert.equal(await runtime.tick(), true);
+  // A fresh worker reads the saved direct check and finishes the runbook.
+  store.close();
+  store = new Store(path);
+  runtime = new Runtime(store, lab, scripted, options);
+  await drain();
+  assert.equal(modelCalls, priorModelCalls);
+  assert.equal(directCalls - priorDirectCalls, 1);
+  assert.equal(cause(recurring), "upstream_healthy");
+  let records = store.snapshot();
+  assert.equal(records.incidents.find(row => row.id === recurring)?.state, "INVESTIGATING");
+  assert.equal(records.audit_events.find(row => row.incident_id === recurring && row.type === "service_diagnosed")?.details.runbook_id, candidate.id);
+  assert.ok(!records.budget_ledger.some(row => row.incident_id === recurring && row.type === "model_calls"));
+  await poll(200);
+  assert.equal(store.snapshot().incidents.find(row => row.id === recurring)?.state, "RESOLVED");
+
+  const beforeMismatch = modelCalls;
+  const beforeCheck = directCalls;
+  const mismatch = await completeIncident(503);
+  assert.equal(cause(mismatch), "inconclusive");
+  assert.equal(modelCalls - beforeMismatch, 1);
+  assert.equal(directCalls - beforeCheck, 1);
+  records = store.snapshot();
+  assert.ok(records.audit_events.some(row => row.incident_id === mismatch && row.type === "service_runbook_mismatch"));
+  assert.equal(records.action_attempts.length, 0);
+  assert.deepEqual(records.service_runbooks[0].tools, ["upstream_http"]);
+  assert.equal(records.service_runbooks[0].validation_incident_id, validation);
+
+  reviewRunbook(store, candidate.id, "disabled", "tester", now);
+  const beforeDisabled = modelCalls;
+  await completeIncident(200);
+  assert.equal(modelCalls - beforeDisabled, 2);
+});

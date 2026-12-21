@@ -10,6 +10,8 @@ import { inspectServiceTool, serviceObservation, toolsForService } from "./servi
 import type { HttpSample, ServiceToolResult } from "./service-diagnostics.ts";
 import { dependencyObservation, maxDependencyObservations, parseServiceDecision, serviceHypotheses, supportedServiceHypothesis, validateServiceConclusion } from "./service-investigation.ts";
 import type { ServiceContext, ServiceObservation, ServiceReasoner, ServiceTool } from "./service-investigation.ts";
+import { matchRunbook } from "./runbooks.ts";
+import type { ServiceRunbook } from "./runbooks.ts";
 
 const contract = Object.freeze({ name: "restart_database", version: 1, target: "svc-db" });
 const digest = createHash("sha256").update(JSON.stringify({ target: contract.target })).digest("hex");
@@ -291,6 +293,7 @@ export class Runtime {
       return;
     }
 
+    if (await this.tryServiceRunbook(job, target, sample)) return;
     const fallback = this.store.get(`SELECT id FROM audit_events
       WHERE incident_id=? AND type='service_model_fallback' LIMIT 1`, incident.id);
     if (!fallback && this.serviceReasoner && (this.modelServiceIds?.has(target.id) ?? true)) {
@@ -386,6 +389,63 @@ export class Runtime {
         return observation ? [observation] : [];
       });
     return { proxy, available, observations };
+  }
+
+  private async tryServiceRunbook(job: Job, target: MonitorTarget, sample: HttpSample): Promise<boolean> {
+    const id = job.incident_id;
+    const step = this.owned(job, now => {
+      const book = this.store.get<ServiceRunbook>(`SELECT * FROM service_runbooks WHERE resource_id=? AND status='approved'
+        AND NOT EXISTS (SELECT 1 FROM audit_events WHERE incident_id=? AND
+          (type='service_diagnosed' OR (type='service_runbook_mismatch' AND json_extract(details,'$.runbook_id')=service_runbooks.id)))`,
+        target.id, id);
+      if (!book) return { handled: false } as const;
+      const progress = this.loadServiceProgress(job, target, sample, now);
+      if (!progress) return { handled: true } as const;
+      const { proxy, available, observations } = progress;
+      const mismatch = (reason: string) => {
+        this.store.audit(now, id, "service_runbook_mismatch", reason, null, { runbook_id: book.id });
+        return { handled: false } as const;
+      };
+      const tools = JSON.parse(book.tools) as ServiceTool[];
+      if (book.config_fingerprint !== proxy.configFingerprint || !tools.every(tool => available.includes(tool))) {
+        return mismatch("Runbook monitor configuration no longer matches");
+      }
+      if (now - proxy.timestamp > dependencyEvidenceMaxAgeMs || proxy.timestamp > now ||
+          observations.some(observation => {
+            const row = this.store.get<{ observed_at: number }>("SELECT observed_at FROM evidence WHERE id=?", observation.id);
+            return !row || row.observed_at > now || now - row.observed_at > dependencyEvidenceMaxAgeMs;
+          })) {
+        return mismatch("Recorded checks are too old for runbook reuse");
+      }
+      const next = tools.find(tool => !observations.some(observation => observation.tool === tool));
+      if (next) {
+        if (!this.spend(id, "diagnostic_calls", 1, now)) return mismatch("Diagnostic budget exhausted");
+        const call = randomUUID();
+        this.store.run("INSERT INTO tool_calls VALUES (?, ?, ?, ?, 'running', NULL, ?)", call, id, next, next, now);
+        return { handled: true, call, tool: next, at: proxy.timestamp } as const;
+      }
+      const dependencies = this.readServiceDependencies(id, target, now);
+      const context: ServiceContext = { monitoredHttpStatus: proxy.httpStatus, available, observations, dependencies };
+      const match = matchRunbook(book, target.name, context);
+      if (!match) return mismatch("Current observations do not support the runbook diagnosis");
+      this.store.saveHypothesis(id, match.proposal.claim, "supported", now, [[proxy.id, "context"], ...match.proposal.links]);
+      this.store.audit(now, id, "service_runbook_matched", "Runbook matched current diagnostic evidence", null, { runbook_id: book.id });
+      this.store.audit(now, id, "service_diagnosed", "Recorded validated runbook conclusion", null,
+        { cause: book.cause, evidence: match.evidence, runbook_id: book.id,
+          ...(dependencies.length ? { dependency_evidence: dependencies.map(entry => entry.id) } : {}) });
+      this.complete(job);
+      return { handled: true } as const;
+    });
+    if (!step) return true;
+    if ("call" in step) {
+      const result = await inspectServiceTool(step.tool, target, this.monitorTelemetryDir, step.at, this.clock);
+      this.owned(job, now => {
+        this.store.run("UPDATE tool_calls SET status='completed', duration_ms=? WHERE id=?", result.duration, step.call);
+        this.saveServiceEvidence(id, step.call, result, now);
+        this.schedule(job, job.continuation, now);
+      });
+    }
+    return step.handled;
   }
 
   private async investigateServiceWithModel(job: Job, target: MonitorTarget, sample: HttpSample, reasoner: ServiceReasoner) {

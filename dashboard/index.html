@@ -104,9 +104,11 @@
               <dl class="fields">
                 <dt>Conclusion</dt><dd>{{ investigation.conclusion || 'No conclusion recorded' }}</dd>
                 <dt>Investigator</dt><dd>{{ investigation.investigator || 'Unrecorded' }}</dd>
+                <template v-if="investigation.runbook"><dt>Runbook</dt><dd><button class="reference" @click="open(investigation.runbook)">{{ investigation.runbook.title }}</button></dd></template>
                 <template v-if="investigation.elapsed !== null"><dt>Time to diagnosis</dt><dd>{{ investigation.elapsed }}</dd></template>
                 <template v-if="investigation.modelAttempts !== null"><dt>Model attempts</dt><dd>{{ investigation.modelAttempts }}</dd></template>
                 <template v-if="investigation.fallback"><dt>Fallback reason</dt><dd>{{ investigation.fallback }}</dd></template>
+                <template v-if="investigation.runbookMismatch"><dt>Runbook mismatch</dt><dd>{{ investigation.runbookMismatch }}</dd></template>
                 <template v-if="investigation.incomplete"><dt>Investigation status</dt><dd>{{ investigation.incomplete }}</dd></template>
               </dl>
               <h4 v-if="investigation.checks.length">Checks</h4>
