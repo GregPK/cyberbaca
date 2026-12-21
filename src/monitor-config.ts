@@ -21,6 +21,7 @@ export type MonitorTarget = {
   container?: ContainerSelector;
   dependsOn?: string[];
   diagnostics?: DiagnosticConfig;
+  remediation?: { restartContainer: true };
 };
 
 const validId = /^[a-z][a-z0-9-]{0,62}$/;
@@ -106,6 +107,15 @@ export function parseMonitorConfig(raw: string): MonitorTarget[] {
       container = { name, project, service };
     }
     const diagnostics = value.diagnostics === undefined ? undefined : parseDiagnostics(value.diagnostics, label + ".diagnostics", container);
+    let remediation: MonitorTarget["remediation"];
+    if (value.remediation !== undefined) {
+      const policy = object(value.remediation, label + ".remediation");
+      if (Object.keys(policy).length !== 1 || policy.restartContainer !== true || !container || !upstream ||
+          container.project === "cyberbaca" || (upstream.target.href === probe.target.href && upstream.hostHeader === probe.hostHeader)) {
+        throw new Error(label + ".remediation requires restartContainer=true, a non-Cyberbaca container and a distinct upstream probe");
+      }
+      remediation = { restartContainer: true };
+    }
     const dependsOn = value.dependsOn;
     if (dependsOn !== undefined && (!Array.isArray(dependsOn) ||
         !dependsOn.every(id => typeof id === "string" && validId.test(id) && id !== value.id) ||
@@ -113,10 +123,15 @@ export function parseMonitorConfig(raw: string): MonitorTarget[] {
       throw new Error(label + ".dependsOn must contain unique service IDs and cannot reference itself");
     }
     return { id: value.id, name: value.name.trim(), probe, upstream, container, ...(dependsOn && { dependsOn }),
-      ...(diagnostics && { diagnostics }) };
+      ...(diagnostics && { diagnostics }), ...(remediation && { remediation }) };
   });
   const configured = new Set(targets.map(target => target.id));
+  const restartNames = new Set<string>();
   for (const target of targets) {
+    if (target.container && target.remediation) {
+      if (restartNames.has(target.container.name)) throw new Error("Duplicate restart container: " + target.container.name);
+      restartNames.add(target.container.name);
+    }
     for (const dependency of target.dependsOn ?? []) {
       if (!configured.has(dependency)) throw new Error(target.id + " depends on an unconfigured service: " + dependency);
     }

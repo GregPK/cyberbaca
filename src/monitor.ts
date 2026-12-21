@@ -53,7 +53,7 @@ export async function pollMonitoredServices(store: Store, targets: MonitorTarget
 }
 
 function activeMonitorIncident(store: Store, resource: string) {
-  return store.get<{ id: string }>("SELECT id FROM incidents WHERE correlation_key=? AND state IN ('OPEN','INVESTIGATING')",
+  return store.get<{ id: string }>("SELECT id FROM incidents WHERE correlation_key=? AND state IN ('OPEN','INVESTIGATING','WAITING_APPROVAL','EXECUTING','VERIFYING')",
     "monitor:" + resource)?.id;
 }
 
@@ -181,22 +181,31 @@ export class ServiceMonitor {
 
     const previous = this.store.get<{ id: string; state: string }>(
       "SELECT id, state FROM incidents WHERE correlation_key=? ORDER BY rowid DESC LIMIT 1", correlation);
-    const active = previous?.state === "OPEN" || previous?.state === "INVESTIGATING";
+    const investigating = previous?.state === "OPEN" || previous?.state === "INVESTIGATING";
+    const active = investigating || ["WAITING_APPROVAL", "EXECUTING", "VERIFYING"].includes(previous?.state ?? "");
     if (failures >= threshold && !active) {
       const id = randomUUID();
       this.store.run(`INSERT INTO incidents (id, correlation_key, resource_id, summary, severity, state, parent_incident_id, opened_at, updated_at)
         VALUES (?, ?, ?, ?, 'medium', 'OPEN', ?, ?, ?)`, id, correlation, resource, name + " HTTP check failed", previous?.id ?? null, now, now);
       this.transitionEvidence(id, now, "http_unhealthy", name + " health check failed");
       this.queueInvestigation(id, now);
-    } else if (successes >= threshold && previous && active) {
+    } else if (successes >= threshold && previous && (investigating || previous.state === "WAITING_APPROVAL")) {
       const message = name + " passed three consecutive HTTP checks";
+      if (previous.state === "WAITING_APPROVAL") {
+        const action = this.store.get<{ id: string }>("SELECT id FROM action_attempts WHERE incident_id=? AND dispatch_status='awaiting_approval'", previous.id);
+        if (action) {
+          this.store.run("UPDATE action_attempts SET dispatch_status='cancelled', result=?, updated_at=? WHERE id=?", message, now, action.id);
+          this.store.run("UPDATE approvals SET decision='cancelled' WHERE action_attempt_id=? AND decision='pending'", action.id);
+          this.store.audit(now, previous.id, "action_cancelled", "Service recovered before dispatch", action.id);
+        }
+      }
       this.store.run("UPDATE incidents SET state='RESOLVED', outcome=?, updated_at=?, version=version+1 WHERE id=?",
         message, now, previous.id);
       this.store.run(`UPDATE jobs SET status='done', lease_owner=NULL, lease_expires_at=NULL, version=version+1
         WHERE incident_id=? AND status<>'done'`, previous.id);
       this.transitionEvidence(previous.id, now, "http_recovered", message);
       discoverRunbook(this.store, previous.id, now);
-    } else if (failures > 0 && previous && active) {
+    } else if (failures > 0 && previous && investigating) {
       // An outage from before the scheduler integration may have no job.
       const legacy = this.store.get("SELECT id FROM audit_events WHERE incident_id=? AND type='homepage_diagnosed'", previous.id);
       if (!legacy) this.queueInvestigation(previous.id, now);

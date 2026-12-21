@@ -1,0 +1,31 @@
+# Opt in explicitly with docker compose -f compose.yaml -f compose.remediation.yaml.
+services:
+  worker:
+    environment:
+      SRE_REMEDIATION_SOCKET: /remediation/broker.sock
+    volumes:
+      - remediation_socket:/remediation:ro
+
+  remediation-broker:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      target: worker
+    user: "0:1000"
+    command: ["node", "src/remediation-broker.ts"]
+    network_mode: none
+    environment:
+      SRE_MONITOR_CONFIG: /etc/cyberbaca/monitors.json
+    volumes:
+      - ./config:/etc/cyberbaca:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+      - remediation_socket:/remediation
+      - remediation_receipts:/broker-state
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+
+volumes:
+  remediation_socket:
+  remediation_receipts:

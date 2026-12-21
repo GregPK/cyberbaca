@@ -17,10 +17,10 @@ To try the workflow yourself, use Node.js 24 or newer and follow the demo to inj
 - **Investigates with evidence.** The worker collects typed observations from HTTP probes, container state, log summaries, resource metrics, and network checks. Built-in rules or Pi can guide an investigation. The runtime validates conclusions against the evidence it recorded.
 - **Relates incidents across services.** If two services share a declared dependency and its checks also fail, their incident views link to the dependency incident. Each service still has to pass its own recovery checks.
 - **Reuses validated investigations.** The monitor discovers runbook candidates from independently diagnosed recurring incidents. After operator approval, a recurring failure can be diagnosed with the same checks and fewer model calls.
-- **Gates actions and verifies recovery.** The runtime checks approvals and policy before it dispatches an action. It reconciles uncertain dispatches and uses independent probes to decide whether the incident can close.
+- **Gates actions and verifies recovery.** Operators can propose a restart for a configured container. The runtime binds approval to the container identity and configuration, reconciles uncertain dispatches, and checks recovery with independent probes.
 - **Makes the investigation inspectable.** The Vue dashboard shows hypotheses, their supporting observations, approvals, and the action journal. It can read live records or open a saved snapshot.
 
-The read-only homelab pilot runs on Docker Compose with HTTP monitoring and Alertmanager intake. The isolated fixture exercises the approval, restart, and recovery path with a disposable database.
+The homelab pilot runs on Docker Compose with HTTP monitoring and Alertmanager intake. Container restarts are available through an opt-in Docker broker. [Deployment and action configuration](USAGE.md#enable-approved-container-recovery)
 
 ## Why a custom harness
 

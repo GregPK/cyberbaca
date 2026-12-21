@@ -10,8 +10,12 @@ import { inspectServiceTool, serviceObservation, toolsForService } from "./servi
 import type { HttpSample, ServiceToolResult } from "./service-diagnostics.ts";
 import { dependencyObservation, maxDependencyObservations, parseServiceDecision, serviceHypotheses, serviceTools, supportedServiceHypothesis, validateServiceConclusion } from "./service-investigation.ts";
 import type { ServiceContext, ServiceObservation, ServiceReasoner, ServiceTool } from "./service-investigation.ts";
-import { matchRunbook } from "./runbooks.ts";
+import { discoverRunbook, matchRunbook } from "./runbooks.ts";
 import type { ServiceRunbook } from "./runbooks.ts";
+import { restartContract, restartDigest } from "./remediation.ts";
+import type { RemediationBroker, RestartArguments } from "./remediation.ts";
+import { currentFailure, diagnosticFingerprint, readRestartArguments, recoveredService, restartEvidence, serviceActionProbes } from "./service-remediation.ts";
+import type { ServiceActionProbes } from "./service-remediation.ts";
 
 const contract = Object.freeze({ name: "restart_database", version: 1, target: "svc-db" });
 const digest = createHash("sha256").update(JSON.stringify({ target: contract.target })).digest("hex");
@@ -34,6 +38,8 @@ type Options = {
   readMonitorTargets?: () => Promise<MonitorTarget[]>; monitorTelemetryDir?: string; serviceReasoner?: ServiceReasoner;
   modelServiceIds?: ReadonlySet<string>;
   diskConfigPath?: string;
+  remediationBroker?: RemediationBroker;
+  readRemediationTargets?: () => Promise<MonitorTarget[]>;
 };
 type Wait = { id: string; first_good_at: number | null; last_good_at: number | null; deadline: number; required_ms: number };
 
@@ -51,6 +57,8 @@ export class Runtime {
   readonly serviceReasoner: ServiceReasoner | undefined;
   readonly modelServiceIds: Options["modelServiceIds"];
   readonly diskConfigPath: Options["diskConfigPath"];
+  readonly remediationBroker: Options["remediationBroker"];
+  readonly readRemediationTargets: Options["readRemediationTargets"];
 
   constructor(store: Store, fixture: Fixture, reasoner: Reasoner, options: Options = {}) {
     this.store = store;
@@ -66,6 +74,8 @@ export class Runtime {
     this.serviceReasoner = options.serviceReasoner;
     this.modelServiceIds = options.modelServiceIds;
     this.diskConfigPath = options.diskConfigPath;
+    this.remediationBroker = options.remediationBroker;
+    this.readRemediationTargets = options.readRemediationTargets ?? options.readMonitorTargets;
   }
 
   ingest(event: { source: string; sourceId: string; resource: string; type: string }): { id: string; duplicate: boolean } {
@@ -101,7 +111,7 @@ export class Runtime {
   setMutations(enabled: boolean) {
     this.store.transaction(() => {
       this.store.run("UPDATE settings SET value=? WHERE key='mutations_enabled'", String(enabled));
-      this.store.audit(this.clock(), null, "mutation_control", enabled ? "Fixture actions enabled" : "Fixture actions disabled");
+      this.store.audit(this.clock(), null, "mutation_control", enabled ? "Recovery actions enabled" : "Recovery actions disabled");
     });
   }
 
@@ -121,8 +131,9 @@ export class Runtime {
   }
 
   async reviewAction(actionId: string) {
-    if (!this.actionById(actionId)) throw new Error("Action not found");
-    const probes = await this.dispatchProbes();
+    const initial = this.actionById(actionId);
+    if (!initial) throw new Error("Action not found");
+    const probes = await this.dispatchProbes(initial);
     return this.store.transaction(() => {
       const action = this.actionById(actionId);
       if (!action) throw new Error("Action not found");
@@ -137,7 +148,8 @@ export class Runtime {
         action: {
           id: action.id, incident_id: action.incident_id, resource_id: action.resource_id, intent: action.intent,
           contract: action.contract, version: action.contract_version, arguments_digest: action.arguments_digest,
-          status: action.dispatch_status
+          status: action.dispatch_status,
+          ...(action.contract === restartContract && { arguments: readRestartArguments(this.store, action) })
         },
         reviewed_at: new Date(now).toISOString(),
         approval: { state: policy.approval, expires_at: approval ? new Date(approval.expires_at).toISOString() : null },
@@ -373,8 +385,7 @@ export class Runtime {
   private loadServiceProgress(job: Job, target: MonitorTarget, sample: HttpSample, now: number) {
     const id = job.incident_id;
     this.store.run("UPDATE tool_calls SET status='interrupted', fingerprint=id WHERE incident_id=? AND status='running'", id);
-    const fingerprint = createHash("sha256").update(JSON.stringify(target, (key, value) =>
-      key === "dependsOn" ? undefined : value)).digest("hex");
+    const fingerprint = diagnosticFingerprint(target);
     const proxy = this.saveMonitoredCheck(id, sample, now, fingerprint);
     if (proxy.configFingerprint !== fingerprint) {
       this.endServiceInvestigation(job, now, "Service configuration changed during the investigation");
@@ -661,7 +672,27 @@ export class Runtime {
     });
   }
 
-  private propose(job: Job, now: number) {
+  async proposeServiceRestart(incidentId: string) {
+    const incident = this.incident(incidentId);
+    if (incident.state !== "INVESTIGATING" || this.latestAction(incidentId)) throw new Error("Choose an investigated incident without an existing action");
+    const probes = await this.serviceProbes(incident.resource_id);
+    if (!probes?.container) throw new Error("Configured restart broker or container unavailable");
+    const args: RestartArguments = { resource: incident.resource_id, fingerprint: probes.fingerprint, container: probes.container };
+    if (!currentFailure(probes, args)) throw new Error("Current monitored and direct probes must both fail");
+    return this.store.transaction(() => {
+      const now = this.clock();
+      const job = this.store.get<Job>("SELECT * FROM jobs WHERE incident_id=? AND status='done' AND continuation='inspect_http_service'", incidentId);
+      if (!job || this.incident(incidentId).state !== "INVESTIGATING" || this.latestAction(incidentId)) {
+        throw new Error("Investigation must be complete before proposing a restart");
+      }
+      if (!this.serviceRestartEvidence(incidentId, probes, now).length) throw new Error("Fresh supported container outage evidence is required");
+      const action = this.propose(job, now, args);
+      if (!action) throw new Error("Action budget exhausted");
+      return action;
+    });
+  }
+
+  private propose(job: Job, now: number, args?: RestartArguments) {
     if (!this.spend(job.incident_id, "action_attempts", 1, now)) {
       this.finish(job, now, "ESCALATED", "Action budget exhausted");
       return;
@@ -669,13 +700,16 @@ export class Runtime {
     const id = randomUUID();
     this.store.run(`INSERT INTO action_attempts (id, incident_id, resource_id, contract, contract_version, arguments_digest,
       intent, dispatch_status, idempotency_key, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'awaiting_approval', ?, ?, ?)`,
-      id, job.incident_id, contract.target, contract.name, contract.version, digest, "Restart the allowlisted fixture database", id, now, now);
+      id, job.incident_id, args?.resource ?? contract.target, args ? restartContract : contract.name, contract.version,
+      args ? restartDigest(args) : digest, args ? "Restart the configured container" : "Restart the allowlisted fixture database", id, now, now);
+    if (args) this.store.audit(now, job.incident_id, "restart_arguments", "Bound restart target and configuration", id, args);
     const action = this.actionById(id)!;
     const deadline = now + this.approvalMs;
     this.store.run("INSERT INTO approvals VALUES (?, ?, ?, NULL, 'pending', ?, ?, NULL)", randomUUID(), id, approvalBinding(action), deadline, now);
     this.store.audit(now, job.incident_id, "action_proposed", "Restart awaits approval", id);
     this.transition(job.incident_id, "WAITING_APPROVAL", null, now);
     this.schedule(job, "approval", deadline);
+    return action;
   }
 
   private actionById(id: string) {
@@ -708,24 +742,44 @@ export class Runtime {
     });
   }
 
-  private async dispatchProbes() {
+  private async serviceProbes(resource: string) {
+    try {
+      const target = (await this.readRemediationTargets?.())?.find(row => row.id === resource);
+      return await serviceActionProbes(target, this.remediationBroker, this.clock);
+    } catch { return null; }
+  }
+
+  private async dispatchProbes(action: Action) {
+    if (action.contract === restartContract) return this.serviceProbes(action.resource_id);
     try { return await this.fixture.verify(); } catch { return null; }
   }
 
-  private dispatchPolicy(action: Action, now: number, probes: Verification | null) {
-    const validContract = action.dispatch_status === "awaiting_approval" && action.contract === contract.name &&
-      action.contract_version === contract.version && action.resource_id === contract.target && action.arguments_digest === digest;
+  private serviceRestartEvidence(incident: string, probes: ServiceActionProbes, now: number) {
+    const evidence = restartEvidence(this.store, incident, probes.diagnosticFingerprint, now, evidenceLifetime);
+    const container = evidence.find(row => row.source === "container_state");
+    const signal = container && serviceObservation(container.id, "container_state", JSON.parse(container.result))?.signal;
+    return signal === (probes.container?.state === "exited" ? "stopped" : probes.container?.state) ? evidence : [];
+  }
+
+  private dispatchPolicy(action: Action, now: number, probes: Verification | ServiceActionProbes | null) {
+    const service = action.contract === restartContract;
+    const serviceProbes = probes && "container" in probes ? probes : null;
+    const fixtureProbes = probes && "database" in probes ? probes : null;
+    const args = service ? readRestartArguments(this.store, action) : undefined;
+    const validContract = action.dispatch_status === "awaiting_approval" && action.contract_version === contract.version &&
+      (service ? Boolean(args && serviceProbes && args.fingerprint === serviceProbes.fingerprint) :
+        action.contract === contract.name && action.resource_id === contract.target && action.arguments_digest === digest);
     const enabled = this.store.get<{ value: string }>("SELECT value FROM settings WHERE key='mutations_enabled'")?.value === "true";
     const { count: restarts } = this.store.get<{ count: number }>(
-      "SELECT count(*) AS count FROM action_attempts WHERE resource_id=? AND dispatched_at>?", contract.target, now - 3_600_000)!;
-    const evidence = this.store.all<{ id: string; title: string; source: string; observed_at: number; result: string }>(`
+      "SELECT count(*) AS count FROM action_attempts WHERE resource_id=? AND dispatched_at>?", action.resource_id, now - 3_600_000)!;
+    const evidence = service ? (serviceProbes ? this.serviceRestartEvidence(action.incident_id, serviceProbes, now) : []) : this.store.all<{ id: string; title: string; source: string; observed_at: number; result: string }>(`
       SELECT DISTINCT e.id,e.title,e.source,e.observed_at,e.result FROM evidence e JOIN hypothesis_evidence he ON he.evidence_id=e.id
       JOIN hypotheses h ON h.id=he.hypothesis_id WHERE h.incident_id=? AND h.claim='dependency_down'
       AND h.status='supported' ORDER BY e.observed_at,e.id`, action.incident_id);
     return {
-      validContract, enabled, restarts, evidence, approval: this.approvalState(action, now),
-      evidenceFresh: evidence.some(row => row.source === "database" && row.observed_at >= now - evidenceLifetime),
-      failedProbes: probes?.database === false && probes.service === false && probes.originalProbe === false,
+      service, validContract, enabled, restarts, evidence, approval: this.approvalState(action, now),
+      evidenceFresh: service ? evidence.length > 0 : evidence.some(row => row.source === "database" && row.observed_at >= now - evidenceLifetime),
+      failedProbes: service ? currentFailure(serviceProbes, args) : fixtureProbes?.database === false && fixtureProbes.service === false && fixtureProbes.originalProbe === false,
       probesAvailable: probes !== null
     };
   }
@@ -733,11 +787,11 @@ export class Runtime {
   private dispatchBlockers(policy: ReturnType<Runtime["dispatchPolicy"]>) {
     const blockers = [];
     if (!policy.validContract) blockers.push("Action is no longer available for this contract");
-    if (!policy.enabled) blockers.push("Fixture actions are disabled");
+    if (!policy.enabled) blockers.push(policy.service ? "Recovery actions are disabled" : "Fixture actions are disabled");
     if (policy.approval !== "approved") blockers.push("Approval is " + policy.approval);
-    if (!policy.evidenceFresh) blockers.push("Fresh database outage evidence is unavailable");
+    if (!policy.evidenceFresh) blockers.push(policy.service ? "Fresh supported container outage evidence is unavailable" : "Fresh database outage evidence is unavailable");
     if (!policy.failedProbes) blockers.push(policy.probesAvailable ?
-      "Current probes do not confirm the database outage" : "Current probes are unavailable");
+      (policy.service ? "Current container identity and probes do not confirm the planned outage" : "Current probes do not confirm the database outage") : "Current probes are unavailable");
     if (policy.restarts >= hourlyRestartLimit) blockers.push("Hourly restart limit reached");
     return blockers;
   }
@@ -753,45 +807,55 @@ export class Runtime {
       return;
     }
 
-    const precondition = await this.dispatchProbes();
+    const precondition = await this.dispatchProbes(action);
     const recorded = this.owned(job, now => {
       const current = this.actionById(action.id)!;
       if (this.dispatchBlockers(this.dispatchPolicy(current, now, precondition)).length) {
         this.failAction(job, current, now, "Dispatch blocked by policy, approval, budget, or current telemetry");
         return false;
       }
-      const lock = this.store.run("INSERT OR IGNORE INTO resource_locks VALUES (?, ?, ?, ?, 'held')", randomUUID(), contract.target, current.id, now);
+      const lock = this.store.run("INSERT OR IGNORE INTO resource_locks VALUES (?, ?, ?, ?, 'held')", randomUUID(), current.resource_id, current.id, now);
       if (lock.changes !== 1) {
         this.failAction(job, current, now, "Resource already locked");
         return false;
       }
       this.store.run(`UPDATE action_attempts SET dispatch_status='dispatching', dispatched_at=?, updated_at=? WHERE id=?`,
         now, now, current.id);
-      this.store.audit(now, job.incident_id, "dispatch_intent", "Committed intent before calling the fixture broker", current.id);
+      this.store.audit(now, job.incident_id, "dispatch_intent", "Committed intent before calling the recovery broker", current.id);
       return true;
     });
     if (!recorded) return;
 
     let received: boolean | undefined;
     try {
-      received = await this.fixture.restartDatabase(action.idempotency_key);
+      if (action.contract === restartContract) {
+        const args = readRestartArguments(this.store, action);
+        if (!args || !this.remediationBroker) throw new Error("Restart contract unavailable");
+        received = await this.remediationBroker.restart(action.idempotency_key, args);
+      } else received = await this.fixture.restartDatabase(action.idempotency_key);
     } catch {
       if (await this.receipt(action)) received = true;
     }
     this.owned(job, now => {
       if (received) this.beginVerification(job, this.actionById(action.id)!, now, false);
-      else if (received === false) this.failAction(job, action, now, "Fixture broker refused the restart because the dependency was already available");
+      else if (received === false) this.failAction(job, action, now, action.contract === restartContract ? "Container broker refused the restart because the target or configuration changed" : "Fixture broker refused the restart because the dependency was already available");
       else this.failAction(job, action, now, "Uncertain dispatch. Resource lock retained for operator review", true);
     });
   }
 
   private async receipt(action: Action): Promise<boolean> {
-    try { return await this.fixture.restartReceipt(action.idempotency_key); } catch { return false; }
+    try {
+      if (action.contract === restartContract) {
+        const args = readRestartArguments(this.store, action);
+        return Boolean(args && await this.remediationBroker?.receipt(action.idempotency_key, args));
+      }
+      return await this.fixture.restartReceipt(action.idempotency_key);
+    } catch { return false; }
   }
 
   private beginVerification(job: Job, action: Action, now: number, recovered: boolean) {
     this.store.run("UPDATE action_attempts SET dispatch_status='verifying', result=?, updated_at=? WHERE id=?",
-      recovered ? "Broker receipt recovered after interruption" : "Fixture broker accepted restart", now, action.id);
+      recovered ? "Broker receipt recovered after interruption" : action.contract === restartContract ? "Container broker accepted restart" : "Fixture broker accepted restart", now, action.id);
     this.store.audit(now, job.incident_id, recovered ? "dispatch_reconciled" : "dispatch_recorded", "Restart receipt recorded", action.id);
     this.transition(job.incident_id, "VERIFYING", null, now);
     this.store.run(`INSERT INTO wait_conditions (id, incident_id, action_attempt_id, job_id, type, status, deadline, resume_target, required_ms)
@@ -802,11 +866,12 @@ export class Runtime {
 
   private async verify(job: Job) {
     const action = this.latestAction(job.incident_id)!;
-    let sample: Verification | undefined;
-    try { sample = await this.fixture.verify(); } catch { /* A missing sample breaks continuity. */ }
+    const sample = await this.dispatchProbes(action);
     this.owned(job, now => {
       const wait = this.store.get<Wait>("SELECT * FROM wait_conditions WHERE action_attempt_id=? AND status='waiting'", action.id)!;
-      const healthy = sample?.database === true && sample.service === true && sample.originalProbe === true;
+      const healthy = action.contract === restartContract ?
+        recoveredService(sample && "container" in sample ? sample : null, readRestartArguments(this.store, action)) :
+        sample && "database" in sample && sample.database === true && sample.service === true && sample.originalProbe === true;
       const continuous = wait.last_good_at !== null && now - wait.last_good_at <= this.sampleMs * 2;
       const firstGood = healthy ? continuous ? wait.first_good_at ?? now : now : null;
       this.store.audit(now, job.incident_id, "verification_sample", healthy ? "Independent probes passed" : "Independent probes failed or were unavailable", action.id, sample ?? null);
@@ -815,6 +880,7 @@ export class Runtime {
       } else if (firstGood !== null && now - firstGood >= wait.required_ms) {
         this.finalizeAction(action, "verified", "Independent probes confirmed sustained recovery", now);
         this.finish(job, now, "RESOLVED", "Independent probes confirmed sustained recovery");
+        if (action.contract === restartContract) discoverRunbook(this.store, job.incident_id, now);
       } else {
         this.store.run("UPDATE wait_conditions SET first_good_at=?, last_good_at=? WHERE id=?", firstGood, healthy ? now : null, wait.id);
         this.schedule(job, "verify", Math.min(now + this.sampleMs, wait.deadline));

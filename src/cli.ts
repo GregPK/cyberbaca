@@ -12,7 +12,8 @@ import { ModelRequestFailure, scripted } from "./domain.ts";
 import { readDiskConfig, sampleConfiguredDisk, sampleDisk } from "./disk-pressure.ts";
 import { FixtureClient } from "./fixture-client.ts";
 import { monitorIntervalMs, monitorStatus, pollMonitoredServices } from "./monitor.ts";
-import { monitorConfigReader } from "./monitor-config.ts";
+import { monitorConfigReader, parseMonitorConfig } from "./monitor-config.ts";
+import { SocketRemediationBroker } from "./remediation.ts";
 import { makePiReasoner, makePiServiceReasoner, piModelSettings } from "./pi.ts";
 import { Runtime } from "./runtime.ts";
 import { Store } from "./store.ts";
@@ -28,7 +29,7 @@ const help = `Usage: npm run --silent sre -- <command> [options]
   alert serve (serves authenticated notifications on port 7642)
   incident trigger [--resource svc-app|svc-db] [--source manual] [--event-id ID] [--type unhealthy|unavailable]
   incident list | show ID | cancel ID
-  action review ID | approve ID | reject ID
+  action propose INCIDENT_ID | review ID | approve ID | reject ID
   mutations enable | disable
   runbook propose INCIDENT_ID | validate RUNBOOK_ID VALIDATION_INCIDENT_ID
   runbook discover | list | show RUNBOOK_ID | approve RUNBOOK_ID | disable RUNBOOK_ID
@@ -216,7 +217,8 @@ async function main() {
       print(await sampleDisk(store, id, values.path, Number(values.threshold)));
       return;
     }
-    const readMonitorTargets = monitorConfigReader(resolve(process.env.SRE_MONITOR_CONFIG ?? "config/monitors.json"));
+    const monitorConfigPath = resolve(process.env.SRE_MONITOR_CONFIG ?? "config/monitors.json");
+    const readMonitorTargets = monitorConfigReader(monitorConfigPath);
     if (command === "monitor") {
       if (subcommand === "status") {
         const targets = await readMonitorTargets();
@@ -268,7 +270,9 @@ async function main() {
       monitorTelemetryDir: resolve(process.env.SRE_MONITOR_TELEMETRY_DIR ?? ".monitor-telemetry"),
       serviceReasoner: command === "run" && serviceModelMode === "pi" ? serviceReasoner : undefined,
       modelServiceIds: serviceIds && new Set(serviceIds),
-      diskConfigPath: process.env.SRE_DISK_CONFIG
+      diskConfigPath: process.env.SRE_DISK_CONFIG,
+      remediationBroker: process.env.SRE_REMEDIATION_SOCKET ? new SocketRemediationBroker(process.env.SRE_REMEDIATION_SOCKET) : undefined,
+      readRemediationTargets: async () => parseMonitorConfig(await readFile(monitorConfigPath, "utf8"))
     });
     if (command === "run") {
       await runLoop(() => runtime.tick(), 250, values.once ?? false);
@@ -293,6 +297,8 @@ async function main() {
       ])));
     } else if (command === "incident" && subcommand === "cancel" && id) {
       runtime.cancel(id);
+    } else if (command === "action" && subcommand === "propose" && id) {
+      print(await runtime.proposeServiceRestart(id));
     } else if (command === "action" && subcommand === "review" && id) {
       print(await runtime.reviewAction(id));
     } else if (command === "action" && (subcommand === "approve" || subcommand === "reject") && id) {

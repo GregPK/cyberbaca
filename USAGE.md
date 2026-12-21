@@ -252,6 +252,35 @@ Open the printed sign-in link in your browser. This mode defaults to `gpt-6.1-so
 
 ## Action policy and scope
 
-The homelab monitor and model diagnostics are read-only. The only write action is a restart of the isolated fixture database, subject to approval and policy. Mutations start disabled. Restrict write access to the runtime SQLite file and its directory because CLI approvals use the local operating-system account.
+The monitor and model diagnostics are read-only. The runtime supports the fixture database restart and approved restarts of configured Docker containers. Mutations start disabled. Restrict write access to the runtime SQLite file and its directory because CLI approvals use the local operating-system account.
+
+### Enable approved container recovery
+
+On a Docker host, select a noncritical service with an exact container selector and a direct upstream probe that differs from its monitored probe. Add the following to that service in `config/monitors.json`.
+
+```json
+"remediation": { "restartContainer": true }
+```
+
+Start the optional broker and worker with the remediation overlay. Continue using both Compose files for management commands while the overlay is enabled.
+
+```sh
+docker compose -f compose.yaml -f compose.remediation.yaml up --build -d worker remediation-broker
+```
+
+Only the broker has Docker socket access. It has no network interface and listens on a Unix socket shared with the worker. The broker reads the service allowlist independently and checks the exact container name, Compose project, service, full container ID and start time. Its receipt database is stored in a separate persistent volume. Treat that broker as a privileged Docker administration component.
+
+After a monitored incident has a supported container outage diagnosis, request a restart from the CLI. Replace `INCIDENT_ID` and `ACTION_ID` with the recorded IDs. Both the monitored and direct probes must currently fail. The runtime also checks that the evidence is fresh and the declared dependencies have no recorded overlapping failure.
+
+```sh
+docker compose exec -T worker node src/cli.ts action propose INCIDENT_ID
+docker compose exec -T worker node src/cli.ts action review ACTION_ID
+docker compose exec -T worker node src/cli.ts mutations enable
+docker compose exec -T worker node src/cli.ts action approve ACTION_ID
+```
+
+Review shows the bound container identity, evidence, current probes and dispatch blockers. The approval expires after five minutes. Approval and the mutation switch are rechecked before dispatch along with the container identity, configuration, evidence and resource lock. The hourly restart limit is two per resource. The broker also limits restarts per container ID and records the request before contacting Docker. If its result is uncertain, the runtime retains the quarantined lock for inspection and the broker will refuse another dispatch against that container ID while a receipt is pending.
+
+After a confirmed restart, the worker verifies that the same container has restarted and that the monitored and direct HTTP probes remain healthy for 30 seconds. Recovery that fails to hold within two minutes escalates. The action and verification records are visible in the dashboard. Use `action reject ACTION_ID` to deny the proposal or `mutations disable` to disable new dispatches. Recovery is operator-initiated at this stage.
 
 [Runtime and safety design](HOMELAB_SRE_SPEC.md) · [Disposable recovery drills](evaluation/dockge-recovery.md)
