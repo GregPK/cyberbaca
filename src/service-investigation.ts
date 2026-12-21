@@ -1,12 +1,15 @@
 import type { Usage } from "./domain.ts";
 import type { EvidenceLink, HypothesisStatus } from "./store.ts";
 
-export const serviceTools = ["container_state", "upstream_http"] as const;
+export const serviceTools = ["container_state", "upstream_http", "container_logs", "container_metrics", "network_reachability"] as const;
 export type ServiceTool = typeof serviceTools[number];
-export const serviceCauses = ["container_stopped", "running_upstream_failed", "upstream_healthy", "dependency_overlap", "inconclusive"] as const;
+export const serviceCauses = ["container_stopped", "running_upstream_failed", "upstream_healthy", "dependency_overlap",
+  "container_log_errors", "container_cpu_high", "container_memory_high", "network_dns_failed", "network_tcp_failed", "inconclusive"] as const;
 export type ServiceCause = typeof serviceCauses[number];
 export const maxDependencyObservations = 8;
 export const maxServiceCitations = serviceTools.length + maxDependencyObservations;
+export const logSignatures = ["connection_refused", "timeout", "dns", "out_of_memory", "authentication"] as const;
+export type LogSignature = typeof logSignatures[number];
 export type DependencyObservation = {
   id: string;
   resourceId: string;
@@ -15,7 +18,12 @@ export type DependencyObservation = {
 };
 export type ServiceObservation =
   | { id: string; tool: "container_state"; signal: "stopped" | "running" | "unknown" }
-  | { id: string; tool: "upstream_http"; signal: "healthy" | "http_error" | "timeout" | "connection_error"; httpStatus: number | null };
+  | { id: string; tool: "upstream_http"; signal: "healthy" | "http_error" | "timeout" | "connection_error"; httpStatus: number | null }
+  | { id: string; tool: "container_logs"; signal: "errors" | "clear" | "unknown"; errorLines: number | null; warningLines: number | null;
+    signatures?: Partial<Record<LogSignature, number>> }
+  | { id: string; tool: "container_metrics"; signal: "cpu_high" | "memory_high" | "both_high" | "normal" | "unknown";
+    cpuPercent: number | null; memoryPercent: number | null }
+  | { id: string; tool: "network_reachability"; signal: "dns_failed" | "tcp_failed" | "reachable" | "unknown" };
 export type ServiceContext = {
   monitoredHttpStatus: number | null;
   available: ServiceTool[];
@@ -102,6 +110,29 @@ export function serviceHypotheses(name: string, observations: ServiceObservation
       links: [[dependency.id, dependency.finding === "overlapping_failure" ? "supports" :
         dependency.finding === "healthy" ? "contradicts" : "examined"]]
     });
+  }
+  const logs = observations.find(entry => entry.tool === "container_logs");
+  const metrics = observations.find(entry => entry.tool === "container_metrics");
+  const network = observations.find(entry => entry.tool === "network_reachability");
+  const additional: { cause: ServiceCause; claim: string; tool: ServiceTool; observation: ServiceObservation | undefined; supporting: string[] }[] = [
+    { cause: "container_log_errors", claim: name + " emitted error lines or failure signatures in the recent container log window",
+      tool: "container_logs", observation: logs, supporting: ["errors"] },
+    { cause: "container_cpu_high", claim: name + " reached its configured CPU usage threshold",
+      tool: "container_metrics", observation: metrics, supporting: ["cpu_high", "both_high"] },
+    { cause: "container_memory_high", claim: name + " reached its configured memory usage threshold",
+      tool: "container_metrics", observation: metrics, supporting: ["memory_high", "both_high"] },
+    { cause: "network_dns_failed", claim: "Name resolution failed for " + name + "'s configured probe target",
+      tool: "network_reachability", observation: network, supporting: ["dns_failed"] },
+    { cause: "network_tcp_failed", claim: "A TCP connection could not be established to " + name + "'s configured probe target",
+      tool: "network_reachability", observation: network, supporting: ["tcp_failed"] }
+  ];
+  for (const { cause, claim, tool, observation, supporting } of additional) {
+    if (!available.includes(tool)) continue;
+    const supported = observation && supporting.includes(observation.signal);
+    const known = observation && observation.signal !== "unknown" &&
+      !(cause === "network_tcp_failed" && observation.signal === "dns_failed");
+    hypotheses.push({ cause, claim, status: supported ? "supported" : known ? "contradicted" : "inconclusive",
+      links: [[observation?.id ?? null, supported ? "supports" : known ? "contradicts" : "examined"]] });
   }
   return hypotheses;
 }

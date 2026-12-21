@@ -8,6 +8,11 @@ export type HttpProbe = {
 };
 
 export type ContainerSelector = { name: string; project: string; service: string };
+export type DiagnosticConfig = {
+  containerLogs?: boolean;
+  containerMetrics?: { cpuPercent: number; memoryPercent: number };
+  network?: boolean;
+};
 export type MonitorTarget = {
   id: string;
   name: string;
@@ -15,6 +20,7 @@ export type MonitorTarget = {
   upstream?: HttpProbe;
   container?: ContainerSelector;
   dependsOn?: string[];
+  diagnostics?: DiagnosticConfig;
 };
 
 const validId = /^[a-z][a-z0-9-]{0,62}$/;
@@ -49,6 +55,28 @@ function parseProbe(raw: unknown, label: string): HttpProbe {
   return { url, target, hostHeader };
 }
 
+function parseDiagnostics(raw: unknown, label: string, container: ContainerSelector | undefined): DiagnosticConfig {
+  const value = object(raw, label);
+  if (Object.keys(value).some(key => !["containerLogs", "containerMetrics", "network"].includes(key))) {
+    throw new Error(label + " contains an unknown diagnostic");
+  }
+  for (const key of ["containerLogs", "network"]) {
+    if (value[key] !== undefined && typeof value[key] !== "boolean") throw new Error(label + "." + key + " must be a boolean");
+  }
+  if ((value.containerLogs || value.containerMetrics !== undefined) && !container) throw new Error(label + " requires a container selector");
+  let containerMetrics: DiagnosticConfig["containerMetrics"];
+  if (value.containerMetrics !== undefined) {
+    const metrics = object(value.containerMetrics, label + ".containerMetrics");
+    const { cpuPercent, memoryPercent } = metrics;
+    if (typeof cpuPercent !== "number" || !Number.isFinite(cpuPercent) || cpuPercent <= 0 || cpuPercent > 100_000 ||
+        typeof memoryPercent !== "number" || !Number.isFinite(memoryPercent) || memoryPercent <= 0 || memoryPercent > 100) {
+      throw new Error(label + ".containerMetrics requires positive CPU and memory percentage thresholds (memory at most 100)");
+    }
+    containerMetrics = { cpuPercent, memoryPercent };
+  }
+  return { containerLogs: value.containerLogs === true, containerMetrics, network: value.network === true };
+}
+
 export function parseMonitorConfig(raw: string): MonitorTarget[] {
   let parsed: unknown;
   try { parsed = JSON.parse(raw); } catch { throw new Error("Monitor configuration is not valid JSON"); }
@@ -77,13 +105,15 @@ export function parseMonitorConfig(raw: string): MonitorTarget[] {
       }
       container = { name, project, service };
     }
+    const diagnostics = value.diagnostics === undefined ? undefined : parseDiagnostics(value.diagnostics, label + ".diagnostics", container);
     const dependsOn = value.dependsOn;
     if (dependsOn !== undefined && (!Array.isArray(dependsOn) ||
         !dependsOn.every(id => typeof id === "string" && validId.test(id) && id !== value.id) ||
         new Set(dependsOn).size !== dependsOn.length)) {
       throw new Error(label + ".dependsOn must contain unique service IDs and cannot reference itself");
     }
-    return { id: value.id, name: value.name.trim(), probe, upstream, container, ...(dependsOn && { dependsOn }) };
+    return { id: value.id, name: value.name.trim(), probe, upstream, container, ...(dependsOn && { dependsOn }),
+      ...(diagnostics && { diagnostics }) };
   });
   const configured = new Set(targets.map(target => target.id));
   for (const target of targets) {

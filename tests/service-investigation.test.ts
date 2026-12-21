@@ -47,6 +47,19 @@ test("the dependency shadow trial replays typed dependency evidence and validate
   assert.equal(results[0].side_effects, 0);
 });
 
+test("the shadow trial exposes typed log observations and validates a log diagnosis", async () => {
+  const { scorecard, results } = await evaluateShadowTrials({
+    async decide(context) {
+      const log = context.observations.find(row => row.tool === "container_logs");
+      assert.deepEqual(log && { signal: log.signal, errorLines: log.errorLines, signatures: log.signatures },
+        { signal: "errors", errorLines: 2, signatures: { connection_refused: 1, timeout: 1 } });
+      return { decision: { kind: "conclude_service", cause: "container_log_errors", evidence: [log!.id] } };
+    }
+  }, 1, "container_log_errors");
+  assert.equal(scorecard[0].shadow.correct_with_valid_evidence, 1);
+  assert.equal(results[0].side_effects, 0);
+});
+
 test("service replay gives Pi only typed observations and checks its citations", async () => {
   const store = new Store(":memory:");
   const snapshot = store.snapshot();

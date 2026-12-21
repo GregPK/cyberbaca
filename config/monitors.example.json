@@ -14,6 +14,11 @@
         "project": "apps",
         "service": "app-one"
       },
+      "diagnostics": {
+        "containerLogs": true,
+        "containerMetrics": { "cpuPercent": 100, "memoryPercent": 90 },
+        "network": true
+      },
       "dependsOn": ["svc-gateway"]
     },
     {

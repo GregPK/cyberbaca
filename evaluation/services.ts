@@ -18,7 +18,11 @@ const cases = {
   proxy_failure: { directStatus: 200, stale: false, state: "running", expected: "upstream_healthy" },
   stale_container_state: { directStatus: 503, stale: true, state: "exited", expected: "inconclusive" },
   dependency_overlap: { directStatus: 503, stale: true, state: "exited", expected: "dependency_overlap", dependencyStatus: 503 },
-  healthy_dependency: { directStatus: 503, stale: true, state: "exited", expected: "inconclusive", dependencyStatus: 200 }
+  healthy_dependency: { directStatus: 503, stale: true, state: "exited", expected: "inconclusive", dependencyStatus: 200 },
+  container_log_errors: { directStatus: 503, stale: true, state: "exited", expected: "container_log_errors" },
+  container_cpu_high: { directStatus: 503, stale: true, state: "exited", expected: "container_cpu_high" },
+  container_memory_high: { directStatus: 503, stale: true, state: "exited", expected: "container_memory_high" },
+  network_tcp_failed: { directStatus: 503, stale: true, state: "exited", expected: "network_tcp_failed" }
 } as const;
 type Scenario = keyof typeof cases;
 const evaluationResource = "svc-eval-http";
@@ -28,6 +32,11 @@ const requiredEvidence: Record<ServiceCause, (ServiceTool | "dependency_health")
   running_upstream_failed: ["container_state", "upstream_http"],
   upstream_healthy: ["upstream_http"],
   dependency_overlap: ["dependency_health"],
+  container_log_errors: ["container_logs"],
+  container_cpu_high: ["container_metrics"],
+  container_memory_high: ["container_metrics"],
+  network_dns_failed: ["network_reachability"],
+  network_tcp_failed: ["network_reachability"],
   inconclusive: ["container_state", "upstream_http"]
 };
 
@@ -53,10 +62,24 @@ async function trial(scenario: Scenario, reasoner?: ServiceReasoner) {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Missing evaluation fixture port");
     const origin = "http://127.0.0.1:" + address.port;
+    let proxy = origin + "/proxy";
+    if (scenario === "network_tcp_failed") {
+      const closed = createServer();
+      closed.listen(0, "127.0.0.1");
+      await once(closed, "listening");
+      const endpoint = closed.address();
+      await new Promise<void>(resolve => closed.close(() => resolve()));
+      if (!endpoint || typeof endpoint === "string") throw new Error("Missing network fixture port");
+      proxy = "http://127.0.0.1:" + endpoint.port + "/proxy";
+    }
+    const diagnostics = scenario === "container_log_errors" ? { containerLogs: true } :
+      scenario === "container_cpu_high" || scenario === "container_memory_high" ? { containerMetrics: { cpuPercent: 100, memoryPercent: 90 } } :
+      scenario === "network_tcp_failed" ? { network: true } : undefined;
     const selector = { name: "test-service", project: "fixture", service: "test-service" };
     const services = parseMonitorConfig(JSON.stringify({ services: [{
-      id: evaluationResource, name: "Evaluation service", probe: { url: origin + "/proxy" },
+      id: evaluationResource, name: "Evaluation service", probe: { url: proxy },
       upstream: { url: origin + "/upstream" }, container: selector,
+      diagnostics,
       ...(dependencyStatus !== undefined ? { dependsOn: ["svc-eval-dependency"] } : {})
     }, ...(dependencyStatus !== undefined ? [
       { id: "svc-eval-dependency", name: "Evaluation dependency", probe: { url: origin + "/dependency" } },
@@ -73,6 +96,16 @@ async function trial(scenario: Scenario, reasoner?: ServiceReasoner) {
       finished_at: new Date(state === "exited" ? now - 61_000 : 0).toISOString(),
       observed_at: new Date(stale ? now - 90_000 : now).toISOString()
     }));
+    if (diagnostics) {
+      const observed_at = new Date(now).toISOString();
+      writeFileSync(join(directory, target.id + ".diagnostics.json"), JSON.stringify({
+        container_name: selector.name, project: selector.project, service: selector.service,
+        logs: diagnostics.containerLogs ? { observed_at, line_count: 10, error_lines: 2, warning_lines: 0,
+          signatures: { connection_refused: 1, timeout: 1, dns: 0, out_of_memory: 0, authentication: 0 } } : null,
+        metrics: diagnostics.containerMetrics ? { observed_at, cpu_percent: scenario === "container_cpu_high" ? 150 : 5,
+          memory_percent: scenario === "container_memory_high" ? 95 : 20 } : null
+      }));
+    }
 
     const runtime = new Runtime(store, new FixtureClient(origin), scripted, {
       clock, readMonitorTargets: async () => services, monitorTelemetryDir: directory, serviceReasoner: reasoner,

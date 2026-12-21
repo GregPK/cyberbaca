@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Store } from "./store.ts";
-import { probeHttp } from "./service-diagnostics.ts";
+import { probeHttp, toolsForService } from "./service-diagnostics.ts";
 import type { HttpSample as Sample } from "./service-diagnostics.ts";
 import type { MonitorTarget } from "./monitor-config.ts";
 import { discoverRunbook } from "./runbooks.ts";
@@ -205,7 +205,7 @@ export class ServiceMonitor {
   }
 
   private queueInvestigation(incident: string, now: number) {
-    if (this.target.container || this.target.upstream || this.target.dependsOn?.length) {
+    if (toolsForService(this.target).length || this.target.dependsOn?.length) {
       this.store.run(`INSERT OR IGNORE INTO jobs (id, incident_id, continuation, due_at, status)
         VALUES (?, ?, 'inspect_http_service', ?, 'queued')`, randomUUID(), incident, now);
     }

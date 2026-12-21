@@ -4,7 +4,7 @@ Deploy the stack, configure monitored services, or run the evaluations. For a lo
 
 ## Deploy with Docker Compose or Dockge
 
-Put the checkout on your Docker host and run the following from the repository root. For Dockge, put the checkout in a `cyberbaca` directory under the configured stacks directory. On an existing installation, keep the current `.env` and follow the runbook schema upgrade instructions below when migrating from version 3. Subsequent updates can use `docker compose up --build -d`.
+Put the checkout on your Docker host and run the following from the repository root. For Dockge, put the checkout in a `cyberbaca` directory under the configured stacks directory. On an existing installation, keep the current `.env` and follow the schema upgrade instructions below when migrating from version 3 or 4. Subsequent updates can use `docker compose up --build -d`.
 
 ```sh
 (
@@ -29,9 +29,9 @@ Export a snapshot from the dashboard or run the following from the checkout on t
 docker compose exec -T worker node src/cli.ts snapshot > homelab-sre-records.json
 ```
 
-### Upgrade to the runbook schema
+### Upgrade the runtime schema
 
-The runbook release upgrades the shared SQLite database from schema version 3 to 4. Build the new images, then stop all currently enabled database writers (worker, monitor, and alert receiver) before starting the new versions. Make an integrity-checked SQLite backup before the migration. Start the updated worker to apply the migration, then bring the other enabled services and dashboard back up.
+The current release upgrades the shared SQLite database to schema version 5, which supports runbooks using the expanded diagnostics. Build the new images, then stop all currently enabled database writers (worker, monitor, and alert receiver) before starting the new versions. Make an integrity-checked SQLite backup before the migration. Start the updated worker to apply the migration, then bring the other enabled services and dashboard back up.
 
 Verify the upgrade with `docker compose exec -T worker node src/cli.ts runbook list` and check that existing incidents remain visible in the dashboard.
 
@@ -52,6 +52,22 @@ Replace `svc-app-one` with the ID of a configured service.
 ```sh
 docker compose exec -T monitor node src/cli.ts monitor status svc-app-one
 ```
+
+### Enable additional read-only diagnostics
+
+Extend a service's monitor configuration with optional diagnostic tools.
+
+```json
+"diagnostics": {
+  "containerLogs": true,
+  "containerMetrics": { "cpuPercent": 100, "memoryPercent": 90 },
+  "network": true
+}
+```
+
+Container diagnostics require a configured container selector. Re-run the container collector installation script when updating an existing host to install the updated collector service. The collector requests the last 100 log lines over two minutes and caps the captured output at 64 KiB. It publishes only error and warning counts and fixed failure signature counts. Raw log messages stay on the host. Docker CPU and memory percentages are compared with the thresholds you choose for the service. Missing or stale telemetry is inconclusive.
+
+The network diagnostic checks name resolution and TCP connectivity for the configured monitored endpoint, including its connection address override if present. It reports a failing lookup or connection as an observed symptom. The model can cite these observations and the harness checks the conclusion against the typed evidence.
 
 ### Relate incidents through a dependency
 
@@ -124,6 +140,8 @@ The opt-in `prometheus` Compose profile provides a reference deployment of Prome
 A runbook can reuse an evidence-supported service diagnosis on a later incident for the same resource and monitor configuration. Create it from a resolved incident, validate it against a different resolved incident with the same supported diagnosis, then approve it using the operator CLI.
 
 When a second independently investigated incident resolves with the same supported diagnosis and configuration, the monitor can discover a runbook automatically. It replays the plan against both incidents and records a validated candidate for operator review. Existing candidates and disabled runbooks prevent repeated automatic proposals for the same pattern. Use `runbook list` to see discoveries and `runbook show RUNBOOK_ID` to inspect the source and validation evidence before approval.
+
+Run `npm run --silent sre -- runbook discover` to scan earlier resolved incidents for eligible patterns.
 
 ```sh
 npm run --silent sre -- runbook propose SOURCE_INCIDENT_ID

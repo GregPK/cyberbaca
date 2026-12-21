@@ -130,7 +130,7 @@ export async function makePiServiceReasoner(): Promise<ServiceReasoner> {
       }];
       if (remaining.length) commands.push({
         name: "check_service",
-        description: "Collect one unused configured observation. container_state shows the container state at the failed check or unknown. upstream_http probes the direct endpoint.",
+        description: "Collect one unused configured observation. container_state checks lifecycle state, upstream_http probes the direct endpoint, container_logs counts recent error and warning lines, container_metrics checks CPU and memory usage against configured thresholds, and network_reachability checks DNS and TCP to the monitored target.",
         parameters: Type.Object({ tool: Type.Union(serviceTools.filter(tool => remaining.includes(tool)).map(tool => Type.Literal(tool))) },
           { additionalProperties: false })
       });
@@ -139,6 +139,7 @@ export async function makePiServiceReasoner(): Promise<ServiceReasoner> {
         "Gather evidence before concluding, and stop as soon as it supports a conclusion. " +
         "container_stopped requires a stopped container observation. running_upstream_failed requires a running container and a failed direct probe. " +
         "upstream_healthy requires a successful direct probe. Do not infer a stopped container from a failed probe or unknown container state. " +
+        "container_log_errors requires an errors log observation. container_cpu_high and container_memory_high require the matching high or both_high metrics finding. network_dns_failed requires dns_failed and network_tcp_failed requires tcp_failed. These are observed symptoms during the outage. Prefer the most specific supported finding. " +
         "Dependency observations come from paired monitor checks. affectedResources lists other services with overlapping failed checks on the same declared dependency. A dependency_overlap conclusion requires citing a dependency observation with finding overlapping_failure. It identifies a possible contributor based on timing and declared topology. It does not establish a causal mechanism. " +
         "If all configured checks are recorded and no cause is supported, choose inconclusive and cite every diagnostic and dependency observation ID. " +
         "Use exact observation IDs. Feedback describes a previously rejected decision.", commands);

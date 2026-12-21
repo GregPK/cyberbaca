@@ -8,7 +8,7 @@ import type { MonitorTarget } from "./monitor-config.ts";
 import { dependencyEvidenceMaxAgeMs } from "./monitor.ts";
 import { inspectServiceTool, serviceObservation, toolsForService } from "./service-diagnostics.ts";
 import type { HttpSample, ServiceToolResult } from "./service-diagnostics.ts";
-import { dependencyObservation, maxDependencyObservations, parseServiceDecision, serviceHypotheses, supportedServiceHypothesis, validateServiceConclusion } from "./service-investigation.ts";
+import { dependencyObservation, maxDependencyObservations, parseServiceDecision, serviceHypotheses, serviceTools, supportedServiceHypothesis, validateServiceConclusion } from "./service-investigation.ts";
 import type { ServiceContext, ServiceObservation, ServiceReasoner, ServiceTool } from "./service-investigation.ts";
 import { matchRunbook } from "./runbooks.ts";
 import type { ServiceRunbook } from "./runbooks.ts";
@@ -324,9 +324,9 @@ export class Runtime {
       for (const hypothesis of hypotheses) {
         this.store.saveHypothesis(incident.id, hypothesis.claim, hypothesis.status, now, [[proxy.id, "context"], ...hypothesis.links]);
       }
-      const supported = hypotheses.find(hypothesis => hypothesis.status === "supported" && hypothesis.cause === "container_stopped") ??
-        hypotheses.find(hypothesis => hypothesis.status === "supported" && hypothesis.cause === "dependency_overlap") ??
-        hypotheses.find(hypothesis => hypothesis.status === "supported");
+      const priority = ["container_stopped", "dependency_overlap", "network_dns_failed", "network_tcp_failed", "upstream_healthy",
+        "container_memory_high", "container_cpu_high", "running_upstream_failed", "container_log_errors"];
+      const supported = priority.map(cause => hypotheses.find(row => row.cause === cause && row.status === "supported")).find(Boolean);
       const evidence = supported ? supported.links.filter(([id, relation]) => id && relation === "supports").map(([id]) => id) :
         [...observations, ...dependencies].map(entry => entry.id);
       const title = fallback ? "Recorded read-only service hypotheses after model fallback" : "Recorded read-only service hypotheses";
@@ -382,7 +382,7 @@ export class Runtime {
     }
     const available = toolsForService(target);
     const observations = this.store.all<{ id: string; source: ServiceTool; result: string }>(
-      "SELECT id, source, result FROM evidence WHERE incident_id=? AND source IN ('container_state','upstream_http') ORDER BY rowid", id)
+      `SELECT id, source, result FROM evidence WHERE incident_id=? AND source IN (${serviceTools.map(() => "?").join(",")}) ORDER BY rowid`, id, ...serviceTools)
       .filter(row => available.includes(row.source))
       .flatMap(row => {
         const observation = serviceObservation(row.id, row.source, JSON.parse(row.result));

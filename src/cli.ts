@@ -16,7 +16,7 @@ import { monitorConfigReader } from "./monitor-config.ts";
 import { makePiReasoner, makePiServiceReasoner, piModelSettings } from "./pi.ts";
 import { Runtime } from "./runtime.ts";
 import { Store } from "./store.ts";
-import { getRunbook, proposeRunbook, reviewRunbook, validateRunbook } from "./runbooks.ts";
+import { discoverExistingRunbooks, getRunbook, proposeRunbook, reviewRunbook, validateRunbook } from "./runbooks.ts";
 import type { ServiceReasoner } from "./service-investigation.ts";
 
 const help = `Usage: npm run --silent sre -- <command> [options]
@@ -31,7 +31,7 @@ const help = `Usage: npm run --silent sre -- <command> [options]
   action review ID | approve ID | reject ID
   mutations enable | disable
   runbook propose INCIDENT_ID | validate RUNBOOK_ID VALIDATION_INCIDENT_ID
-  runbook list | show RUNBOOK_ID | approve RUNBOOK_ID | disable RUNBOOK_ID
+  runbook discover | list | show RUNBOOK_ID | approve RUNBOOK_ID | disable RUNBOOK_ID
   snapshot
   auth login | logout
   eval [--model scripted|pi] [--scenario NAME] [--variant all|baseline|structured|enhanced]
@@ -173,6 +173,7 @@ async function main() {
     chmodSync(database, 0o600);
     if (command === "runbook") {
       if (subcommand === "list") print(store.snapshot().service_runbooks);
+      else if (subcommand === "discover") print(discoverExistingRunbooks(store));
       else if (subcommand === "show" && id) {
         getRunbook(store, id);
         print(store.snapshot().service_runbooks.find(row => row.id === id));
@@ -180,7 +181,7 @@ async function main() {
       else if (subcommand === "validate" && id && positionals[3]) print(validateRunbook(store, id, positionals[3]));
       else if (id && (subcommand === "approve" || subcommand === "disable")) {
         print(reviewRunbook(store, id, subcommand === "approve" ? "approved" : "disabled", userInfo().username));
-      } else throw new Error("Use runbook propose, validate, list, show, approve, or disable");
+      } else throw new Error("Use runbook discover, propose, validate, list, show, approve, or disable");
       return;
     }
     if (command === "alert" && subcommand === "serve") {

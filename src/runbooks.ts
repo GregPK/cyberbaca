@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { serviceObservation } from "./service-diagnostics.ts";
-import type { ServiceToolResult } from "./service-diagnostics.ts";
 import { dependencyObservation, serviceCauses, serviceHypotheses, serviceTools, validateServiceConclusion } from "./service-investigation.ts";
 import type { ServiceCause, ServiceContext, ServiceTool } from "./service-investigation.ts";
 import type { Store } from "./store.ts";
@@ -11,6 +10,11 @@ const checkPlans: Record<RunbookCause, ServiceTool[]> = {
   container_stopped: ["container_state"],
   running_upstream_failed: ["container_state", "upstream_http"],
   upstream_healthy: ["upstream_http"],
+  container_log_errors: ["container_logs"],
+  container_cpu_high: ["container_metrics"],
+  container_memory_high: ["container_metrics"],
+  network_dns_failed: ["network_reachability"],
+  network_tcp_failed: ["network_reachability"],
   dependency_overlap: []
 };
 
@@ -49,7 +53,7 @@ function recordedDiagnosis(store: Store, incidentId: string) {
   if (!check?.config_fingerprint || check.outcome === "healthy") throw new RunbookEvidenceError("Missing failed check or monitor configuration fingerprint");
   const rows = store.all<{ id: string; source: string; result: string }>("SELECT id,source,result FROM evidence WHERE incident_id=?", incidentId);
   const observations = rows.filter(row => serviceTools.includes(row.source as ServiceTool)).flatMap(row => {
-    const observation = serviceObservation(row.id, row.source as ServiceTool, JSON.parse(row.result) as ServiceToolResult["result"]);
+    const observation = serviceObservation(row.id, row.source as ServiceTool, JSON.parse(row.result));
     return observation ? [observation] : [];
   });
   const dependencies = rows.filter(row => row.source === "dependency_health" && pick.evidence!.includes(row.id)).flatMap(row => {
@@ -133,17 +137,26 @@ export function discoverRunbook(store: Store, incident: string, now: number) {
   const plan: RunbookPlan = { cause: trial.cause, dependency_resource_id: trial.dependency, tools: JSON.stringify(checkPlans[trial.cause]) };
   const match = replayPlan(plan, trial);
   if (!match) return;
-  const earlier = store.all<{ id: string }>(`SELECT id FROM incidents WHERE resource_id=? AND id<>? AND state='RESOLVED'
-    ORDER BY rowid DESC`, trial.resource, incident);
+  const earlier = store.all<{ id: string }>(`SELECT id FROM incidents WHERE resource_id=? AND state='RESOLVED'
+    AND rowid < (SELECT rowid FROM incidents WHERE id=?) ORDER BY rowid DESC`, trial.resource, incident);
   for (const prior of earlier) {
     const source = eligibleDiagnosis(store, prior.id);
     if (!source || source.cause !== trial.cause || source.fingerprint !== trial.fingerprint || source.dependency !== trial.dependency ||
         !replayPlan(plan, source)) continue;
     const book = createCandidate(store, prior.id, source, now);
-    saveValidation(store, book.id, incident, match.evidence, now);
+    const validated = saveValidation(store, book.id, incident, match.evidence, now);
     store.audit(now, incident, "runbook_discovered", "Recurring diagnosis produced a validated runbook for review", null, { runbook_id: book.id });
-    return;
+    return validated;
   }
+}
+
+export function discoverExistingRunbooks(store: Store, now = Date.now()) {
+  return store.transaction(() => store.all<{ id: string }>(`SELECT id FROM incidents WHERE state='RESOLVED'
+    AND EXISTS (SELECT 1 FROM audit_events WHERE incident_id=incidents.id AND type='service_diagnosed') ORDER BY rowid`)
+    .flatMap(row => {
+      const book = discoverRunbook(store, row.id, now);
+      return book ? [book] : [];
+    }));
 }
 
 export function reviewRunbook(store: Store, id: string, status: "approved" | "disabled", reviewer: string, now = Date.now()) {

@@ -155,6 +155,11 @@ const diagnosisLabels = {
   running_upstream_failed: "Container running, direct endpoint failed",
   upstream_healthy: "Direct endpoint healthy",
   dependency_overlap: "Possible shared dependency failure",
+  container_log_errors: "Recent container log errors",
+  container_cpu_high: "CPU usage above threshold",
+  container_memory_high: "Memory usage above threshold",
+  network_dns_failed: "DNS lookup failed",
+  network_tcp_failed: "TCP connection failed",
   disk_pressure: "Filesystem usage reached the threshold",
   disk_below_threshold: "Filesystem usage below the threshold",
   inconclusive: "Inconclusive"
@@ -163,6 +168,9 @@ const checkLabels = {
   monitored_http: "Monitored HTTP check",
   upstream_http: "Direct HTTP check",
   container_state: "Container state",
+  container_logs: "Container log summary",
+  container_metrics: "Container CPU and memory",
+  network_reachability: "DNS and TCP reachability",
   disk_usage: "Filesystem usage",
   disk_growth: "Recent filesystem usage change"
 };
@@ -171,6 +179,9 @@ function observationLabel(record) {
   const result = record?.result;
   if (Number.isInteger(result?.http_status)) return "HTTP " + result.http_status;
   if (record?.source === "container_state" && result?.state_at_http_check) return humanize(result.state_at_http_check);
+  if (record?.source === "container_logs") return result?.sample ? result.sample.error_lines + " error lines, " + result.sample.warning_lines + " warning lines" : "Unavailable";
+  if (record?.source === "container_metrics") return result?.sample ? "CPU " + result.sample.cpu_percent + "%, memory " + result.sample.memory_percent + "%" : "Unavailable";
+  if (record?.source === "network_reachability") return "DNS " + humanize(result?.dns) + " · TCP " + humanize(result?.tcp);
   if (Number.isFinite(result?.used_percent)) return result.used_percent.toFixed(1) + "% used";
   if (record?.source === "disk_growth") return Number.isFinite(result?.used_bytes_change) ?
     new Intl.NumberFormat().format(result.used_bytes_change) + " bytes change" : "Inconclusive";

@@ -1,5 +1,4 @@
 import { serviceObservation } from "../src/service-diagnostics.ts";
-import type { ServiceToolResult } from "../src/service-diagnostics.ts";
 import { dependencyObservation, maxDependencyObservations, parseServiceDecision, serviceCauses, serviceHypotheses, serviceTools, validateServiceConclusion } from "../src/service-investigation.ts";
 import type { ServiceCause, ServiceContext, ServiceObservation, ServiceReasoner } from "../src/service-investigation.ts";
 import type { readSnapshot } from "../src/records.ts";
@@ -28,14 +27,9 @@ export async function replayService(snapshot: Snapshot, incidentId: string, reas
     const row = rows.find(entry => entry.source === tool);
     if (!row) continue;
     if (!row.result || typeof row.result !== "object") throw new Error("Invalid recorded diagnostic evidence");
-    const observation = serviceObservation("observation-" + (observations.length + 1), tool, row.result as ServiceToolResult["result"]);
-    if (observation?.tool === "container_state" && ["stopped", "running", "unknown"].includes(observation.signal)) {
-      observations.push(observation);
-    } else if (observation?.tool === "upstream_http" && ["healthy", "http_error", "timeout", "connection_error"].includes(observation.signal)) {
-      observations.push({ ...observation, httpStatus: httpStatus(observation.httpStatus) });
-    } else {
-      throw new Error("Invalid recorded diagnostic signal");
-    }
+    const observation = serviceObservation("observation-" + (observations.length + 1), tool, row.result);
+    if (!observation) throw new Error("Invalid recorded diagnostic signal");
+    observations.push(observation);
   }
   const recordedDependencies = (diagnosis.details as { dependency_evidence?: unknown } | null)?.dependency_evidence;
   const dependencyIds = Array.isArray(recordedDependencies) ? recordedDependencies.slice(0, maxDependencyObservations) : [];

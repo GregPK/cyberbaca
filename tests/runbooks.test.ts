@@ -8,7 +8,7 @@ import { scripted } from "../src/domain.ts";
 import { pollMonitoredServices, monitorIntervalMs } from "../src/monitor.ts";
 import { parseMonitorConfig } from "../src/monitor-config.ts";
 import { Runtime } from "../src/runtime.ts";
-import { proposeRunbook, reviewRunbook, validateRunbook } from "../src/runbooks.ts";
+import { discoverExistingRunbooks, proposeRunbook, reviewRunbook, validateRunbook } from "../src/runbooks.ts";
 import { Store } from "../src/store.ts";
 
 test("a reviewed runbook reuses a validated investigation with no model calls and falls back when observations differ", async t => {
@@ -69,6 +69,13 @@ test("a reviewed runbook reuses a validated investigation with no model calls an
   const validation = await completeIncident(200);
   assert.equal(validateRunbook(store, candidate.id, validation, now).status, "validated");
   assert.equal(reviewRunbook(store, candidate.id, "approved", "tester", now).status, "approved");
+  const saved = store.snapshot().service_runbooks;
+  store.run("PRAGMA user_version=4");
+  store.close();
+  store = new Store(path);
+  assert.equal(store.get<{ user_version: number }>("PRAGMA user_version")?.user_version, 5);
+  assert.deepEqual(store.snapshot().service_runbooks, saved);
+  runtime = new Runtime(store, lab, scripted, options);
 
   directStatus = 200;
   await poll(503);
@@ -145,9 +152,18 @@ test("two independent recurring diagnoses discover one validated runbook and wai
   assert.equal(book.reviewer, null);
   await episode(200);
   assert.equal(store.snapshot().service_runbooks.length, 1);
+  assert.deepEqual(discoverExistingRunbooks(store, now), []);
   assert.equal(store.snapshot().audit_events.filter(row => row.type === "service_runbook_matched").length, 0);
   reviewRunbook(store, String(book.id), "disabled", "tester", now);
   await episode(200);
   assert.equal(store.snapshot().service_runbooks.length, 1);
   assert.equal(store.snapshot().service_runbooks[0].status, "disabled");
+  assert.deepEqual(discoverExistingRunbooks(store, now), []);
+  // Simulate history collected before runbook discovery was enabled.
+  store.run("DELETE FROM service_runbooks");
+  const [discovered] = discoverExistingRunbooks(store, now);
+  assert.equal(discovered.status, "validated");
+  assert.equal(discovered.source_incident_id, first);
+  assert.equal(discovered.validation_incident_id, second);
+  assert.deepEqual(discoverExistingRunbooks(store, now), []);
 });
