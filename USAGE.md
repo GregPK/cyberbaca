@@ -4,7 +4,7 @@ Deploy the stack, configure monitored services, or run the evaluations. For a lo
 
 ## Deploy with Docker Compose or Dockge
 
-Put the checkout on your Docker host and run the following from the repository root. For Dockge, put the checkout in a `cyberbaca` directory under the configured stacks directory. On an existing installation, keep the current `.env` and run only `docker compose up --build -d`.
+Put the checkout on your Docker host and run the following from the repository root. For Dockge, put the checkout in a `cyberbaca` directory under the configured stacks directory. On an existing installation, keep the current `.env` and follow the runbook schema upgrade instructions below when migrating from version 3. Subsequent updates can use `docker compose up --build -d`.
 
 ```sh
 (
