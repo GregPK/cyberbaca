@@ -108,3 +108,46 @@ test("a reviewed runbook reuses a validated investigation with no model calls an
   await completeIncident(200);
   assert.equal(modelCalls - beforeDisabled, 2);
 });
+
+test("two independent recurring diagnoses discover one validated runbook and wait for operator approval", async t => {
+  const store = new Store(":memory:");
+  const lab = new Lab();
+  t.after(() => { store.close(); lab.close(); });
+  const targets = parseMonitorConfig(JSON.stringify({ services: [{
+    id: "svc-recurring", name: "Recurring", probe: { url: "http://local.test/health" },
+    upstream: { url: "http://local.test/direct" }
+  }] }));
+  let now = Date.now();
+  let probeStatus = 503;
+  let directStatus = 200;
+  const clock = () => now;
+  t.mock.method(globalThis, "fetch", async (url: URL) =>
+    new Response(null, { status: url.pathname === "/direct" ? directStatus : probeStatus }));
+  const runtime = new Runtime(store, lab, scripted, { clock, readMonitorTargets: async () => targets });
+  async function episode(direct: number) {
+    directStatus = direct;
+    for (const status of [503, 200]) {
+      probeStatus = status;
+      for (let count = 0; count < 3; count++) { now += monitorIntervalMs; await pollMonitoredServices(store, targets, clock); }
+      while (await runtime.tick()) { /* Process the investigation. */ }
+    }
+    return store.snapshot().incidents.at(-1)!.id;
+  }
+  const first = await episode(200);
+  assert.equal(store.snapshot().service_runbooks.length, 0);
+  await episode(503);
+  assert.equal(store.snapshot().service_runbooks.length, 0);
+  const second = await episode(200);
+  const [book] = store.snapshot().service_runbooks;
+  assert.equal(book.status, "validated");
+  assert.equal(book.source_incident_id, first);
+  assert.equal(book.validation_incident_id, second);
+  assert.equal(book.reviewer, null);
+  await episode(200);
+  assert.equal(store.snapshot().service_runbooks.length, 1);
+  assert.equal(store.snapshot().audit_events.filter(row => row.type === "service_runbook_matched").length, 0);
+  reviewRunbook(store, String(book.id), "disabled", "tester", now);
+  await episode(200);
+  assert.equal(store.snapshot().service_runbooks.length, 1);
+  assert.equal(store.snapshot().service_runbooks[0].status, "disabled");
+});

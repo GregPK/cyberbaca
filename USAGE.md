@@ -123,6 +123,8 @@ The opt-in `prometheus` Compose profile provides a reference deployment of Prome
 
 A runbook can reuse an evidence-supported service diagnosis on a later incident for the same resource and monitor configuration. Create it from a resolved incident, validate it against a different resolved incident with the same supported diagnosis, then approve it using the operator CLI.
 
+When a second independently investigated incident resolves with the same supported diagnosis and configuration, the monitor can discover a runbook automatically. It replays the plan against both incidents and records a validated candidate for operator review. Existing candidates and disabled runbooks prevent repeated automatic proposals for the same pattern. Use `runbook list` to see discoveries and `runbook show RUNBOOK_ID` to inspect the source and validation evidence before approval.
+
 ```sh
 npm run --silent sre -- runbook propose SOURCE_INCIDENT_ID
 npm run --silent sre -- runbook validate RUNBOOK_ID VALIDATION_INCIDENT_ID

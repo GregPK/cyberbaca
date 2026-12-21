@@ -3,6 +3,7 @@ import { Store } from "./store.ts";
 import { probeHttp } from "./service-diagnostics.ts";
 import type { HttpSample as Sample } from "./service-diagnostics.ts";
 import type { MonitorTarget } from "./monitor-config.ts";
+import { discoverRunbook } from "./runbooks.ts";
 
 const threshold = 3;
 export const monitorIntervalMs = 30_000;
@@ -194,6 +195,7 @@ export class ServiceMonitor {
       this.store.run(`UPDATE jobs SET status='done', lease_owner=NULL, lease_expires_at=NULL, version=version+1
         WHERE incident_id=? AND status<>'done'`, previous.id);
       this.transitionEvidence(previous.id, now, "http_recovered", message);
+      discoverRunbook(this.store, previous.id, now);
     } else if (failures > 0 && previous && active) {
       // An outage from before the scheduler integration may have no job.
       const legacy = this.store.get("SELECT id FROM audit_events WHERE incident_id=? AND type='homepage_diagnosed'", previous.id);
