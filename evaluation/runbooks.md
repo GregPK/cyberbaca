@@ -21,3 +21,11 @@ The [live trace](runbooks-live.json) uses OpenAI `gpt-6.1-sol`. Each stage opens
 | Changed symptom | Inconclusive | Pi after runbook mismatch | 1 | 1 |
 
 All four stages passed with valid evidence and zero action attempts. The offline run showed the same call counts with scripted decisions. During a separate automated test, a replacement worker resumed the runbook from SQLite after its first diagnostic step. The test also rejected approval before validation, rejected reuse of the source incident for validation, and confirmed that disabling the runbook restored ordinary investigation.
+
+## Dockge rollout and recurrence drill
+
+The deployed SQLite database migrated from schema version 3 to 4 after a verified backup and a coordinated restart of the database writers. All 12 existing incidents remained available. The worker, monitor, dashboard, and alert receiver resumed operation, and the production runbook registry was empty.
+
+The runbook lifecycle was then exercised on the deployed worker in a separate database derived from the earlier ntfy drill. Approval of the candidate before validation was rejected. A second incident was produced by monitoring an invalid read-only route, while the actual direct endpoint and shared reverse proxy remained healthy. Pi reached the same supported diagnosis using two model calls. The incident resolved after the drill monitor observed three healthy checks, and the candidate was validated and approved.
+
+A third incident used the approved runbook and reached the same diagnosis with one direct HTTP check and zero model calls. Recovery still required three successful monitored HTTP checks before the incident resolved. The isolated database recorded zero action attempts. The production dashboard continued to show the original incident history and zero approved runbooks.

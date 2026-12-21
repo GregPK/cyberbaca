@@ -29,6 +29,12 @@ Export a snapshot from the dashboard or run the following from the checkout on t
 docker compose exec -T worker node src/cli.ts snapshot > homelab-sre-records.json
 ```
 
+### Upgrade to the runbook schema
+
+The runbook release upgrades the shared SQLite database from schema version 3 to 4. Build the new images, then stop all currently enabled database writers (worker, monitor, and alert receiver) before starting the new versions. Make an integrity-checked SQLite backup before the migration. Start the updated worker to apply the migration, then bring the other enabled services and dashboard back up.
+
+Verify the upgrade with `docker compose exec -T worker node src/cli.ts runbook list` and check that existing incidents remain visible in the dashboard.
+
 ### Monitor a service from configuration
 
 Start with the [example monitor configuration](config/monitors.example.json). Edit the example URLs and container selectors for your own services, then save the resulting configuration as `config/monitors.json`. This active file initially contains the project's homelab pilot settings.
