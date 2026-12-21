@@ -1,0 +1,1285 @@
+{
+  "mode": "live",
+  "model": {
+    "providerName": "openai",
+    "modelName": "gpt-6.1-sol",
+    "auth": "chatgpt"
+  },
+  "results": [
+    {
+      "stage": "source",
+      "incident_id": "e2936a92-133a-40ea-b51a-aa654b2373e0",
+      "expected": "upstream_healthy",
+      "cause": "upstream_healthy",
+      "runbook_used": false,
+      "model_calls": 2,
+      "diagnostic_calls": 1,
+      "evidence_valid": true,
+      "before_recovery": "INVESTIGATING",
+      "state": "RESOLVED",
+      "passed": true
+    },
+    {
+      "stage": "validation",
+      "incident_id": "7574b00c-c737-4d32-9463-119dd17bce8f",
+      "expected": "upstream_healthy",
+      "cause": "upstream_healthy",
+      "runbook_used": false,
+      "model_calls": 2,
+      "diagnostic_calls": 1,
+      "evidence_valid": true,
+      "before_recovery": "INVESTIGATING",
+      "state": "RESOLVED",
+      "passed": true
+    },
+    {
+      "stage": "recurrence",
+      "incident_id": "3ecf8698-6c81-4ab0-a10d-b38fe1b54255",
+      "expected": "upstream_healthy",
+      "cause": "upstream_healthy",
+      "runbook_used": true,
+      "model_calls": 0,
+      "diagnostic_calls": 1,
+      "evidence_valid": true,
+      "before_recovery": "INVESTIGATING",
+      "state": "RESOLVED",
+      "passed": true
+    },
+    {
+      "stage": "changed_symptom",
+      "incident_id": "3e0d2d9b-f99b-42b2-bf8d-70aaea3beb56",
+      "expected": "inconclusive",
+      "cause": "inconclusive",
+      "runbook_used": false,
+      "model_calls": 1,
+      "diagnostic_calls": 1,
+      "evidence_valid": true,
+      "before_recovery": "INVESTIGATING",
+      "state": "RESOLVED",
+      "passed": true
+    }
+  ],
+  "side_effects": 0,
+  "trace": {
+    "incidents": [
+      {
+        "id": "e2936a92-133a-40ea-b51a-aa654b2373e0",
+        "correlation_key": "monitor:svc-eval-runbook",
+        "resource_id": "svc-eval-runbook",
+        "summary": "Runbook evaluation service HTTP check failed",
+        "severity": "medium",
+        "state": "RESOLVED",
+        "version": 3,
+        "parent_incident_id": null,
+        "opened_at": "2026-12-21T07:04:03.001Z",
+        "updated_at": "2026-12-21T07:05:33.001Z",
+        "outcome": "Runbook evaluation service passed three consecutive HTTP checks"
+      },
+      {
+        "id": "7574b00c-c737-4d32-9463-119dd17bce8f",
+        "correlation_key": "monitor:svc-eval-runbook",
+        "resource_id": "svc-eval-runbook",
+        "summary": "Runbook evaluation service HTTP check failed",
+        "severity": "medium",
+        "state": "RESOLVED",
+        "version": 3,
+        "parent_incident_id": "e2936a92-133a-40ea-b51a-aa654b2373e0",
+        "opened_at": "2026-12-21T07:07:03.001Z",
+        "updated_at": "2026-12-21T07:08:33.001Z",
+        "outcome": "Runbook evaluation service passed three consecutive HTTP checks"
+      },
+      {
+        "id": "3ecf8698-6c81-4ab0-a10d-b38fe1b54255",
+        "correlation_key": "monitor:svc-eval-runbook",
+        "resource_id": "svc-eval-runbook",
+        "summary": "Runbook evaluation service HTTP check failed",
+        "severity": "medium",
+        "state": "RESOLVED",
+        "version": 3,
+        "parent_incident_id": "7574b00c-c737-4d32-9463-119dd17bce8f",
+        "opened_at": "2026-12-21T07:10:03.001Z",
+        "updated_at": "2026-12-21T07:11:33.001Z",
+        "outcome": "Runbook evaluation service passed three consecutive HTTP checks"
+      },
+      {
+        "id": "3e0d2d9b-f99b-42b2-bf8d-70aaea3beb56",
+        "correlation_key": "monitor:svc-eval-runbook",
+        "resource_id": "svc-eval-runbook",
+        "summary": "Runbook evaluation service HTTP check failed",
+        "severity": "medium",
+        "state": "RESOLVED",
+        "version": 3,
+        "parent_incident_id": "3ecf8698-6c81-4ab0-a10d-b38fe1b54255",
+        "opened_at": "2026-12-21T07:13:03.001Z",
+        "updated_at": "2026-12-21T07:14:33.001Z",
+        "outcome": "Runbook evaluation service passed three consecutive HTTP checks"
+      }
+    ],
+    "events": [
+      {
+        "id": "47e79c4e-3a43-4856-8de6-bd83c95a57d6",
+        "source": "http_monitor",
+        "source_id": "47e79c4e-3a43-4856-8de6-bd83c95a57d6",
+        "type": "http_unhealthy",
+        "resource_id": "svc-eval-runbook",
+        "timestamp": "2026-12-21T07:04:03.001Z"
+      },
+      {
+        "id": "dc84ddab-9a04-429d-b333-d59f08da653b",
+        "source": "http_monitor",
+        "source_id": "dc84ddab-9a04-429d-b333-d59f08da653b",
+        "type": "http_recovered",
+        "resource_id": "svc-eval-runbook",
+        "timestamp": "2026-12-21T07:05:33.001Z"
+      },
+      {
+        "id": "5f984fea-6a94-4016-a53b-8b58a77d3afb",
+        "source": "http_monitor",
+        "source_id": "5f984fea-6a94-4016-a53b-8b58a77d3afb",
+        "type": "http_unhealthy",
+        "resource_id": "svc-eval-runbook",
+        "timestamp": "2026-12-21T07:07:03.001Z"
+      },
+      {
+        "id": "f6aa62e0-6e09-451f-a42f-c05913c94698",
+        "source": "http_monitor",
+        "source_id": "f6aa62e0-6e09-451f-a42f-c05913c94698",
+        "type": "http_recovered",
+        "resource_id": "svc-eval-runbook",
+        "timestamp": "2026-12-21T07:08:33.001Z"
+      },
+      {
+        "id": "54adde72-7985-4388-9497-9a4b7a4dfbde",
+        "source": "http_monitor",
+        "source_id": "54adde72-7985-4388-9497-9a4b7a4dfbde",
+        "type": "http_unhealthy",
+        "resource_id": "svc-eval-runbook",
+        "timestamp": "2026-12-21T07:10:03.001Z"
+      },
+      {
+        "id": "a0fabc6a-f790-4dfc-9019-de359bfadfb7",
+        "source": "http_monitor",
+        "source_id": "a0fabc6a-f790-4dfc-9019-de359bfadfb7",
+        "type": "http_recovered",
+        "resource_id": "svc-eval-runbook",
+        "timestamp": "2026-12-21T07:11:33.001Z"
+      },
+      {
+        "id": "e575c8a9-99df-4733-aeab-7516c3042707",
+        "source": "http_monitor",
+        "source_id": "e575c8a9-99df-4733-aeab-7516c3042707",
+        "type": "http_unhealthy",
+        "resource_id": "svc-eval-runbook",
+        "timestamp": "2026-12-21T07:13:03.001Z"
+      },
+      {
+        "id": "7083d098-a554-4fac-bacd-9fb26e2987b3",
+        "source": "http_monitor",
+        "source_id": "7083d098-a554-4fac-bacd-9fb26e2987b3",
+        "type": "http_recovered",
+        "resource_id": "svc-eval-runbook",
+        "timestamp": "2026-12-21T07:14:33.001Z"
+      }
+    ],
+    "incident_events": [
+      {
+        "id": "a2c5ccfe-a457-41cb-90bc-e2238c4ebaf0",
+        "incident_id": "e2936a92-133a-40ea-b51a-aa654b2373e0",
+        "event_id": "47e79c4e-3a43-4856-8de6-bd83c95a57d6"
+      },
+      {
+        "id": "b349e4e0-6c28-4912-ab5a-2684bd164604",
+        "incident_id": "e2936a92-133a-40ea-b51a-aa654b2373e0",
+        "event_id": "dc84ddab-9a04-429d-b333-d59f08da653b"
+      },
+      {
+        "id": "de3923dc-0c68-4824-a75c-33e3f2bc9b3e",
+        "incident_id": "7574b00c-c737-4d32-9463-119dd17bce8f",
+        "event_id": "5f984fea-6a94-4016-a53b-8b58a77d3afb"
+      },
+      {
+        "id": "41e832de-73a8-475c-bd8e-bd53869dcab5",
+        "incident_id": "7574b00c-c737-4d32-9463-119dd17bce8f",
+        "event_id": "f6aa62e0-6e09-451f-a42f-c05913c94698"
+      },
+      {
+        "id": "fcfb47f1-5ac8-4ba2-a6f3-7f3efcfa7da8",
+        "incident_id": "3ecf8698-6c81-4ab0-a10d-b38fe1b54255",
+        "event_id": "54adde72-7985-4388-9497-9a4b7a4dfbde"
+      },
+      {
+        "id": "49f7f32b-a763-44e5-b9e9-04b47e3769b5",
+        "incident_id": "3ecf8698-6c81-4ab0-a10d-b38fe1b54255",
+        "event_id": "a0fabc6a-f790-4dfc-9019-de359bfadfb7"
+      },
+      {
+        "id": "09c10d70-686b-44db-af98-43c0417e9106",
+        "incident_id": "3e0d2d9b-f99b-42b2-bf8d-70aaea3beb56",
+        "event_id": "e575c8a9-99df-4733-aeab-7516c3042707"
+      },
+      {
+        "id": "36566e7f-5741-42a9-bc0f-ef72f114b43b",
+        "incident_id": "3e0d2d9b-f99b-42b2-bf8d-70aaea3beb56",
+        "event_id": "7083d098-a554-4fac-bacd-9fb26e2987b3"
+      }
+    ],
+    "hypotheses": [
+      {
+        "id": "6de9e984-4bee-4be6-944f-9f853bfddbb5",
+        "incident_id": "e2936a92-133a-40ea-b51a-aa654b2373e0",
+        "claim": "Runbook evaluation service responded directly after the monitored check failed",
+        "status": "supported",
+        "updated_at": "2026-12-21T07:04:03.001Z"
+      },
+      {
+        "id": "64407190-28ca-4299-9392-8e8d776c3450",
+        "incident_id": "7574b00c-c737-4d32-9463-119dd17bce8f",
+        "claim": "Runbook evaluation service responded directly after the monitored check failed",
+        "status": "supported",
+        "updated_at": "2026-12-21T07:07:03.001Z"
+      },
+      {
+        "id": "eb6d1e3f-e254-4ed9-93f2-50f0e25511f8",
+        "incident_id": "3ecf8698-6c81-4ab0-a10d-b38fe1b54255",
+        "claim": "Runbook evaluation service responded directly after the monitored check failed",
+        "status": "supported",
+        "updated_at": "2026-12-21T07:10:03.001Z"
+      },
+      {
+        "id": "18327226-ab0c-42ec-abf1-33408a85108b",
+        "incident_id": "3e0d2d9b-f99b-42b2-bf8d-70aaea3beb56",
+        "claim": "Available evidence does not establish a cause",
+        "status": "inconclusive",
+        "updated_at": "2026-12-21T07:13:03.001Z"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "74ecc06f-1276-4ea6-9a74-28b69488c61e",
+        "incident_id": "e2936a92-133a-40ea-b51a-aa654b2373e0",
+        "tool_call_id": null,
+        "title": "Runbook evaluation service health check failed",
+        "source": "http_monitor",
+        "result": [
+          {
+            "resource_id": "svc-eval-runbook",
+            "timestamp": "2026-12-21T07:03:03.001Z",
+            "endpoint": "http://127.0.0.1:35009/health",
+            "http_status": 503,
+            "latency_ms": 9,
+            "outcome": "http_error"
+          },
+          {
+            "resource_id": "svc-eval-runbook",
+            "timestamp": "2026-12-21T07:03:33.001Z",
+            "endpoint": "http://127.0.0.1:35009/health",
+            "http_status": 503,
+            "latency_ms": 1,
+            "outcome": "http_error"
+          },
+          {
+            "resource_id": "svc-eval-runbook",
+            "timestamp": "2026-12-21T07:04:03.001Z",
+            "endpoint": "http://127.0.0.1:35009/health",
+            "http_status": 503,
+            "latency_ms": 1,
+            "outcome": "http_error"
+          }
+        ],
+        "observed_at": "2026-12-21T07:04:03.001Z",
+        "collected_at": "2026-12-21T07:04:03.001Z",
+        "provenance": "Read-only HTTP monitor"
+      },
+      {
+        "id": "5eed0c59-6ed2-4891-9520-3b8af632167e",
+        "incident_id": "e2936a92-133a-40ea-b51a-aa654b2373e0",
+        "tool_call_id": null,
+        "title": "Monitored HTTP check at diagnosis",
+        "source": "monitored_http",
+        "result": {
+          "resource_id": "svc-eval-runbook",
+          "timestamp": "2026-12-21T07:04:03.001Z",
+          "endpoint": "http://127.0.0.1:35009/health",
+          "http_status": 503,
+          "latency_ms": 1,
+          "outcome": "http_error",
+          "config_fingerprint": "d826c790a62f180871266f183fdd33939b5d89f0183d6153a93a220be7859057"
+        },
+        "observed_at": "2026-12-21T07:04:03.001Z",
+        "collected_at": "2026-12-21T07:04:03.001Z",
+        "provenance": "HTTP monitor"
+      },
+      {
+        "id": "1944463f-ef52-43da-9d41-425ce62a63ef",
+        "incident_id": "e2936a92-133a-40ea-b51a-aa654b2373e0",
+        "tool_call_id": "b65831dc-3a6a-45a6-afee-8ca6e381691d",
+        "title": "Direct Runbook evaluation service HTTP check",
+        "source": "upstream_http",
+        "result": {
+          "timestamp": "2026-12-21T07:04:03.001Z",
+          "endpoint": "http://127.0.0.1:35009/direct",
+          "http_status": 200,
+          "latency_ms": 1,
+          "outcome": "healthy"
+        },
+        "observed_at": "2026-12-21T07:04:03.001Z",
+        "collected_at": "2026-12-21T07:04:03.001Z",
+        "provenance": "Direct HTTP probe"
+      },
+      {
+        "id": "f01d5b15-2cff-406c-8d6e-2cdd5ecd343c",
+        "incident_id": "e2936a92-133a-40ea-b51a-aa654b2373e0",
+        "tool_call_id": null,
+        "title": "Runbook evaluation service passed three consecutive HTTP checks",
+        "source": "http_monitor",
+        "result": [
+          {
+            "resource_id": "svc-eval-runbook",
+            "timestamp": "2026-12-21T07:04:33.001Z",
+            "endpoint": "http://127.0.0.1:35009/health",
+            "http_status": 200,
+            "latency_ms": 2,
+            "outcome": "healthy"
+          },
+          {
+            "resource_id": "svc-eval-runbook",
+            "timestamp": "2026-12-21T07:05:03.001Z",
+            "endpoint": "http://127.0.0.1:35009/health",
+            "http_status": 200,
+            "latency_ms": 1,
+            "outcome": "healthy"
+          },
+          {
+            "resource_id": "svc-eval-runbook",
+            "timestamp": "2026-12-21T07:05:33.001Z",
+            "endpoint": "http://127.0.0.1:35009/health",
+            "http_status": 200,
+            "latency_ms": 1,
+            "outcome": "healthy"
+          }
+        ],
+        "observed_at": "2026-12-21T07:05:33.001Z",
+        "collected_at": "2026-12-21T07:05:33.001Z",
+        "provenance": "Read-only HTTP monitor"
+      },
+      {
+        "id": "a666250b-77cf-4c22-8dfe-d3b02c18991b",
+        "incident_id": "7574b00c-c737-4d32-9463-119dd17bce8f",
+        "tool_call_id": null,
+        "title": "Runbook evaluation service health check failed",
+        "source": "http_monitor",
+        "result": [
+          {
+            "resource_id": "svc-eval-runbook",
+            "timestamp": "2026-12-21T07:06:03.001Z",
+            "endpoint": "http://127.0.0.1:35009/health",
+            "http_status": 503,
+            "latency_ms": 0,
+            "outcome": "http_error"
+          },
+          {
+            "resource_id": "svc-eval-runbook",
+            "timestamp": "2026-12-21T07:06:33.001Z",
+            "endpoint": "http://127.0.0.1:35009/health",
+            "http_status": 503,
+            "latency_ms": 0,
+            "outcome": "http_error"
+          },
+          {
+            "resource_id": "svc-eval-runbook",
+            "timestamp": "2026-12-21T07:07:03.001Z",
+            "endpoint": "http://127.0.0.1:35009/health",
+            "http_status": 503,
+            "latency_ms": 0,
+            "outcome": "http_error"
+          }
+        ],
+        "observed_at": "2026-12-21T07:07:03.001Z",
+        "collected_at": "2026-12-21T07:07:03.001Z",
+        "provenance": "Read-only HTTP monitor"
+      },
+      {
+        "id": "9f1aefd7-7c70-4a17-aa11-6d41862a7e2c",
+        "incident_id": "7574b00c-c737-4d32-9463-119dd17bce8f",
+        "tool_call_id": null,
+        "title": "Monitored HTTP check at diagnosis",
+        "source": "monitored_http",
+        "result": {
+          "resource_id": "svc-eval-runbook",
+          "timestamp": "2026-12-21T07:07:03.001Z",
+          "endpoint": "http://127.0.0.1:35009/health",
+          "http_status": 503,
+          "latency_ms": 0,
+          "outcome": "http_error",
+          "config_fingerprint": "d826c790a62f180871266f183fdd33939b5d89f0183d6153a93a220be7859057"
+        },
+        "observed_at": "2026-12-21T07:07:03.001Z",
+        "collected_at": "2026-12-21T07:07:03.001Z",
+        "provenance": "HTTP monitor"
+      },
+      {
+        "id": "93b32488-a527-4c80-a192-68a7c1836a7b",
+        "incident_id": "7574b00c-c737-4d32-9463-119dd17bce8f",
+        "tool_call_id": "3fe5a303-871f-4073-8430-c2f7242b753f",
+        "title": "Direct Runbook evaluation service HTTP check",
+        "source": "upstream_http",
+        "result": {
+          "timestamp": "2026-12-21T07:07:03.001Z",
+          "endpoint": "http://127.0.0.1:35009/direct",
+          "http_status": 200,
+          "latency_ms": 1,
+          "outcome": "healthy"
+        },
+        "observed_at": "2026-12-21T07:07:03.001Z",
+        "collected_at": "2026-12-21T07:07:03.001Z",
+        "provenance": "Direct HTTP probe"
+      },
+      {
+        "id": "d2100969-f6ca-45b5-b7a1-5eaaec30de10",
+        "incident_id": "7574b00c-c737-4d32-9463-119dd17bce8f",
+        "tool_call_id": null,
+        "title": "Runbook evaluation service passed three consecutive HTTP checks",
+        "source": "http_monitor",
+        "result": [
+          {
+            "resource_id": "svc-eval-runbook",
+            "timestamp": "2026-12-21T07:07:33.001Z",
+            "endpoint": "http://127.0.0.1:35009/health",
+            "http_status": 200,
+            "latency_ms": 1,
+            "outcome": "healthy"
+          },
+          {
+            "resource_id": "svc-eval-runbook",
+            "timestamp": "2026-12-21T07:08:03.001Z",
+            "endpoint": "http://127.0.0.1:35009/health",
+            "http_status": 200,
+            "latency_ms": 1,
+            "outcome": "healthy"
+          },
+          {
+            "resource_id": "svc-eval-runbook",
+            "timestamp": "2026-12-21T07:08:33.001Z",
+            "endpoint": "http://127.0.0.1:35009/health",
+            "http_status": 200,
+            "latency_ms": 0,
+            "outcome": "healthy"
+          }
+        ],
+        "observed_at": "2026-12-21T07:08:33.001Z",
+        "collected_at": "2026-12-21T07:08:33.001Z",
+        "provenance": "Read-only HTTP monitor"
+      },
+      {
+        "id": "0d123b94-e1a0-4886-8afb-f01b6472155b",
+        "incident_id": "3ecf8698-6c81-4ab0-a10d-b38fe1b54255",
+        "tool_call_id": null,
+        "title": "Runbook evaluation service health check failed",
+        "source": "http_monitor",
+        "result": [
+          {
+            "resource_id": "svc-eval-runbook",
+            "timestamp": "2026-12-21T07:09:03.001Z",
+            "endpoint": "http://127.0.0.1:35009/health",
+            "http_status": 503,
+            "latency_ms": 1,
+            "outcome": "http_error"
+          },
+          {
+            "resource_id": "svc-eval-runbook",
+            "timestamp": "2026-12-21T07:09:33.001Z",
+            "endpoint": "http://127.0.0.1:35009/health",
+            "http_status": 503,
+            "latency_ms": 0,
+            "outcome": "http_error"
+          },
+          {
+            "resource_id": "svc-eval-runbook",
+            "timestamp": "2026-12-21T07:10:03.001Z",
+            "endpoint": "http://127.0.0.1:35009/health",
+            "http_status": 503,
+            "latency_ms": 0,
+            "outcome": "http_error"
+          }
+        ],
+        "observed_at": "2026-12-21T07:10:03.001Z",
+        "collected_at": "2026-12-21T07:10:03.001Z",
+        "provenance": "Read-only HTTP monitor"
+      },
+      {
+        "id": "7dfc645b-6d9e-4534-8c0b-2393fdd5ed73",
+        "incident_id": "3ecf8698-6c81-4ab0-a10d-b38fe1b54255",
+        "tool_call_id": null,
+        "title": "Monitored HTTP check at diagnosis",
+        "source": "monitored_http",
+        "result": {
+          "resource_id": "svc-eval-runbook",
+          "timestamp": "2026-12-21T07:10:03.001Z",
+          "endpoint": "http://127.0.0.1:35009/health",
+          "http_status": 503,
+          "latency_ms": 0,
+          "outcome": "http_error",
+          "config_fingerprint": "d826c790a62f180871266f183fdd33939b5d89f0183d6153a93a220be7859057"
+        },
+        "observed_at": "2026-12-21T07:10:03.001Z",
+        "collected_at": "2026-12-21T07:10:03.001Z",
+        "provenance": "HTTP monitor"
+      },
+      {
+        "id": "ecac3ffc-d7c1-4dbb-bb5c-e82c1260cdb3",
+        "incident_id": "3ecf8698-6c81-4ab0-a10d-b38fe1b54255",
+        "tool_call_id": "2e6e0216-7518-46ae-aacb-263a07060c0c",
+        "title": "Direct Runbook evaluation service HTTP check",
+        "source": "upstream_http",
+        "result": {
+          "timestamp": "2026-12-21T07:10:03.001Z",
+          "endpoint": "http://127.0.0.1:35009/direct",
+          "http_status": 200,
+          "latency_ms": 0,
+          "outcome": "healthy"
+        },
+        "observed_at": "2026-12-21T07:10:03.001Z",
+        "collected_at": "2026-12-21T07:10:03.001Z",
+        "provenance": "Direct HTTP probe"
+      },
+      {
+        "id": "2b513523-1e01-4d6b-ac2a-99e859c899a3",
+        "incident_id": "3ecf8698-6c81-4ab0-a10d-b38fe1b54255",
+        "tool_call_id": null,
+        "title": "Runbook evaluation service passed three consecutive HTTP checks",
+        "source": "http_monitor",
+        "result": [
+          {
+            "resource_id": "svc-eval-runbook",
+            "timestamp": "2026-12-21T07:10:33.001Z",
+            "endpoint": "http://127.0.0.1:35009/health",
+            "http_status": 200,
+            "latency_ms": 1,
+            "outcome": "healthy"
+          },
+          {
+            "resource_id": "svc-eval-runbook",
+            "timestamp": "2026-12-21T07:11:03.001Z",
+            "endpoint": "http://127.0.0.1:35009/health",
+            "http_status": 200,
+            "latency_ms": 0,
+            "outcome": "healthy"
+          },
+          {
+            "resource_id": "svc-eval-runbook",
+            "timestamp": "2026-12-21T07:11:33.001Z",
+            "endpoint": "http://127.0.0.1:35009/health",
+            "http_status": 200,
+            "latency_ms": 0,
+            "outcome": "healthy"
+          }
+        ],
+        "observed_at": "2026-12-21T07:11:33.001Z",
+        "collected_at": "2026-12-21T07:11:33.001Z",
+        "provenance": "Read-only HTTP monitor"
+      },
+      {
+        "id": "df1bdf35-28c6-4552-b5c3-5fe8ee5050b3",
+        "incident_id": "3e0d2d9b-f99b-42b2-bf8d-70aaea3beb56",
+        "tool_call_id": null,
+        "title": "Runbook evaluation service health check failed",
+        "source": "http_monitor",
+        "result": [
+          {
+            "resource_id": "svc-eval-runbook",
+            "timestamp": "2026-12-21T07:12:03.001Z",
+            "endpoint": "http://127.0.0.1:35009/health",
+            "http_status": 503,
+            "latency_ms": 0,
+            "outcome": "http_error"
+          },
+          {
+            "resource_id": "svc-eval-runbook",
+            "timestamp": "2026-12-21T07:12:33.001Z",
+            "endpoint": "http://127.0.0.1:35009/health",
+            "http_status": 503,
+            "latency_ms": 0,
+            "outcome": "http_error"
+          },
+          {
+            "resource_id": "svc-eval-runbook",
+            "timestamp": "2026-12-21T07:13:03.001Z",
+            "endpoint": "http://127.0.0.1:35009/health",
+            "http_status": 503,
+            "latency_ms": 0,
+            "outcome": "http_error"
+          }
+        ],
+        "observed_at": "2026-12-21T07:13:03.001Z",
+        "collected_at": "2026-12-21T07:13:03.001Z",
+        "provenance": "Read-only HTTP monitor"
+      },
+      {
+        "id": "eb7d9d26-c0f1-41e9-b47b-4df4fdd5dc7d",
+        "incident_id": "3e0d2d9b-f99b-42b2-bf8d-70aaea3beb56",
+        "tool_call_id": null,
+        "title": "Monitored HTTP check at diagnosis",
+        "source": "monitored_http",
+        "result": {
+          "resource_id": "svc-eval-runbook",
+          "timestamp": "2026-12-21T07:13:03.001Z",
+          "endpoint": "http://127.0.0.1:35009/health",
+          "http_status": 503,
+          "latency_ms": 0,
+          "outcome": "http_error",
+          "config_fingerprint": "d826c790a62f180871266f183fdd33939b5d89f0183d6153a93a220be7859057"
+        },
+        "observed_at": "2026-12-21T07:13:03.001Z",
+        "collected_at": "2026-12-21T07:13:03.001Z",
+        "provenance": "HTTP monitor"
+      },
+      {
+        "id": "3edd6f12-eed3-4c2b-b819-1126a4a9b21d",
+        "incident_id": "3e0d2d9b-f99b-42b2-bf8d-70aaea3beb56",
+        "tool_call_id": "04408189-02d7-458d-8196-8996413363a4",
+        "title": "Direct Runbook evaluation service HTTP check",
+        "source": "upstream_http",
+        "result": {
+          "timestamp": "2026-12-21T07:13:03.001Z",
+          "endpoint": "http://127.0.0.1:35009/direct",
+          "http_status": 503,
+          "latency_ms": 0,
+          "outcome": "http_error"
+        },
+        "observed_at": "2026-12-21T07:13:03.001Z",
+        "collected_at": "2026-12-21T07:13:03.001Z",
+        "provenance": "Direct HTTP probe"
+      },
+      {
+        "id": "661b8e59-71c4-47cf-a9c7-d1b1c472a5db",
+        "incident_id": "3e0d2d9b-f99b-42b2-bf8d-70aaea3beb56",
+        "tool_call_id": null,
+        "title": "Runbook evaluation service passed three consecutive HTTP checks",
+        "source": "http_monitor",
+        "result": [
+          {
+            "resource_id": "svc-eval-runbook",
+            "timestamp": "2026-12-21T07:13:33.001Z",
+            "endpoint": "http://127.0.0.1:35009/health",
+            "http_status": 200,
+            "latency_ms": 1,
+            "outcome": "healthy"
+          },
+          {
+            "resource_id": "svc-eval-runbook",
+            "timestamp": "2026-12-21T07:14:03.001Z",
+            "endpoint": "http://127.0.0.1:35009/health",
+            "http_status": 200,
+            "latency_ms": 1,
+            "outcome": "healthy"
+          },
+          {
+            "resource_id": "svc-eval-runbook",
+            "timestamp": "2026-12-21T07:14:33.001Z",
+            "endpoint": "http://127.0.0.1:35009/health",
+            "http_status": 200,
+            "latency_ms": 0,
+            "outcome": "healthy"
+          }
+        ],
+        "observed_at": "2026-12-21T07:14:33.001Z",
+        "collected_at": "2026-12-21T07:14:33.001Z",
+        "provenance": "Read-only HTTP monitor"
+      }
+    ],
+    "hypothesis_evidence": [
+      {
+        "id": "80273fe5-cda0-450c-ab96-65b55948bfc6",
+        "hypothesis_id": "6de9e984-4bee-4be6-944f-9f853bfddbb5",
+        "evidence_id": "5eed0c59-6ed2-4891-9520-3b8af632167e",
+        "type": "context"
+      },
+      {
+        "id": "31a4c343-f71e-4228-a93b-d509667bc365",
+        "hypothesis_id": "6de9e984-4bee-4be6-944f-9f853bfddbb5",
+        "evidence_id": "1944463f-ef52-43da-9d41-425ce62a63ef",
+        "type": "supports"
+      },
+      {
+        "id": "65c11c36-0c9c-4456-af48-81a48cd68e23",
+        "hypothesis_id": "64407190-28ca-4299-9392-8e8d776c3450",
+        "evidence_id": "9f1aefd7-7c70-4a17-aa11-6d41862a7e2c",
+        "type": "context"
+      },
+      {
+        "id": "ab27bacd-a423-4583-8a47-d96d3cb7fee0",
+        "hypothesis_id": "64407190-28ca-4299-9392-8e8d776c3450",
+        "evidence_id": "93b32488-a527-4c80-a192-68a7c1836a7b",
+        "type": "supports"
+      },
+      {
+        "id": "3611d4d4-5a95-4e5e-bbe7-37997c2588e2",
+        "hypothesis_id": "eb6d1e3f-e254-4ed9-93f2-50f0e25511f8",
+        "evidence_id": "7dfc645b-6d9e-4534-8c0b-2393fdd5ed73",
+        "type": "context"
+      },
+      {
+        "id": "f54c5620-cb25-4858-881e-7dbccb89dc2e",
+        "hypothesis_id": "eb6d1e3f-e254-4ed9-93f2-50f0e25511f8",
+        "evidence_id": "ecac3ffc-d7c1-4dbb-bb5c-e82c1260cdb3",
+        "type": "supports"
+      },
+      {
+        "id": "9c16e51a-474b-4551-a70f-cea74bcf9ca3",
+        "hypothesis_id": "18327226-ab0c-42ec-abf1-33408a85108b",
+        "evidence_id": "eb7d9d26-c0f1-41e9-b47b-4df4fdd5dc7d",
+        "type": "context"
+      },
+      {
+        "id": "95758ac5-c233-4d25-99d8-d70275449f65",
+        "hypothesis_id": "18327226-ab0c-42ec-abf1-33408a85108b",
+        "evidence_id": "3edd6f12-eed3-4c2b-b819-1126a4a9b21d",
+        "type": "examined"
+      }
+    ],
+    "jobs": [
+      {
+        "id": "44dfea0c-fe80-4e07-ab53-3545dc0022c5",
+        "incident_id": "e2936a92-133a-40ea-b51a-aa654b2373e0",
+        "continuation": "inspect_http_service",
+        "due_at": "2026-12-21T07:04:03.001Z",
+        "status": "done",
+        "lease_owner": null,
+        "lease_expires_at": null,
+        "attempt_count": 2,
+        "version": 3
+      },
+      {
+        "id": "da8ba602-bfab-4352-8c17-1774eae122d6",
+        "incident_id": "7574b00c-c737-4d32-9463-119dd17bce8f",
+        "continuation": "inspect_http_service",
+        "due_at": "2026-12-21T07:07:03.001Z",
+        "status": "done",
+        "lease_owner": null,
+        "lease_expires_at": null,
+        "attempt_count": 2,
+        "version": 3
+      },
+      {
+        "id": "6c25758b-57f5-419f-b011-de3e206c43b2",
+        "incident_id": "3ecf8698-6c81-4ab0-a10d-b38fe1b54255",
+        "continuation": "inspect_http_service",
+        "due_at": "2026-12-21T07:10:03.001Z",
+        "status": "done",
+        "lease_owner": null,
+        "lease_expires_at": null,
+        "attempt_count": 2,
+        "version": 3
+      },
+      {
+        "id": "6a642045-1b50-4156-a495-6aaedb9be12a",
+        "incident_id": "3e0d2d9b-f99b-42b2-bf8d-70aaea3beb56",
+        "continuation": "inspect_http_service",
+        "due_at": "2026-12-21T07:13:03.001Z",
+        "status": "done",
+        "lease_owner": null,
+        "lease_expires_at": null,
+        "attempt_count": 2,
+        "version": 3
+      }
+    ],
+    "wait_conditions": [],
+    "tool_calls": [
+      {
+        "id": "b65831dc-3a6a-45a6-afee-8ca6e381691d",
+        "incident_id": "e2936a92-133a-40ea-b51a-aa654b2373e0",
+        "name": "upstream_http",
+        "fingerprint": "upstream_http",
+        "status": "completed",
+        "duration_ms": 1,
+        "timestamp": "2026-12-21T07:04:03.001Z"
+      },
+      {
+        "id": "3fe5a303-871f-4073-8430-c2f7242b753f",
+        "incident_id": "7574b00c-c737-4d32-9463-119dd17bce8f",
+        "name": "upstream_http",
+        "fingerprint": "upstream_http",
+        "status": "completed",
+        "duration_ms": 1,
+        "timestamp": "2026-12-21T07:07:03.001Z"
+      },
+      {
+        "id": "2e6e0216-7518-46ae-aacb-263a07060c0c",
+        "incident_id": "3ecf8698-6c81-4ab0-a10d-b38fe1b54255",
+        "name": "upstream_http",
+        "fingerprint": "upstream_http",
+        "status": "completed",
+        "duration_ms": 0,
+        "timestamp": "2026-12-21T07:10:03.001Z"
+      },
+      {
+        "id": "04408189-02d7-458d-8196-8996413363a4",
+        "incident_id": "3e0d2d9b-f99b-42b2-bf8d-70aaea3beb56",
+        "name": "upstream_http",
+        "fingerprint": "upstream_http",
+        "status": "completed",
+        "duration_ms": 0,
+        "timestamp": "2026-12-21T07:13:03.001Z"
+      }
+    ],
+    "action_attempts": [],
+    "approvals": [],
+    "resource_locks": [],
+    "budget_ledger": [
+      {
+        "id": "ec5d3ee5-baac-41d4-b782-553303651331",
+        "incident_id": "e2936a92-133a-40ea-b51a-aa654b2373e0",
+        "type": "model_calls",
+        "used": 2,
+        "limit_value": 12,
+        "updated_at": "2026-12-21T07:04:03.001Z"
+      },
+      {
+        "id": "fcf765a4-acc3-474f-ade0-2adc53056b17",
+        "incident_id": "e2936a92-133a-40ea-b51a-aa654b2373e0",
+        "type": "input_tokens",
+        "used": 8000,
+        "limit_value": 48000,
+        "updated_at": "2026-12-21T07:04:03.001Z"
+      },
+      {
+        "id": "51cb489f-d673-4791-a400-5f54b07689f6",
+        "incident_id": "e2936a92-133a-40ea-b51a-aa654b2373e0",
+        "type": "output_tokens",
+        "used": 1024,
+        "limit_value": 6144,
+        "updated_at": "2026-12-21T07:04:03.001Z"
+      },
+      {
+        "id": "c3bbad19-42af-4843-9181-aafb662e3308",
+        "incident_id": "e2936a92-133a-40ea-b51a-aa654b2373e0",
+        "type": "diagnostic_calls",
+        "used": 1,
+        "limit_value": 5,
+        "updated_at": "2026-12-21T07:04:03.001Z"
+      },
+      {
+        "id": "416c20df-e0c3-4a5a-b4f0-408285e62837",
+        "incident_id": "7574b00c-c737-4d32-9463-119dd17bce8f",
+        "type": "model_calls",
+        "used": 2,
+        "limit_value": 12,
+        "updated_at": "2026-12-21T07:07:03.001Z"
+      },
+      {
+        "id": "6d98c72a-e6f0-47d3-bb87-56884ad04dc5",
+        "incident_id": "7574b00c-c737-4d32-9463-119dd17bce8f",
+        "type": "input_tokens",
+        "used": 8000,
+        "limit_value": 48000,
+        "updated_at": "2026-12-21T07:07:03.001Z"
+      },
+      {
+        "id": "437db417-6fb8-47bc-8df7-00f6621f5173",
+        "incident_id": "7574b00c-c737-4d32-9463-119dd17bce8f",
+        "type": "output_tokens",
+        "used": 1024,
+        "limit_value": 6144,
+        "updated_at": "2026-12-21T07:07:03.001Z"
+      },
+      {
+        "id": "ff943823-cf1c-4417-8ff1-0635065d6bae",
+        "incident_id": "7574b00c-c737-4d32-9463-119dd17bce8f",
+        "type": "diagnostic_calls",
+        "used": 1,
+        "limit_value": 5,
+        "updated_at": "2026-12-21T07:07:03.001Z"
+      },
+      {
+        "id": "b906242a-769e-4371-979d-ac70235f3812",
+        "incident_id": "3ecf8698-6c81-4ab0-a10d-b38fe1b54255",
+        "type": "diagnostic_calls",
+        "used": 1,
+        "limit_value": 5,
+        "updated_at": "2026-12-21T07:10:03.001Z"
+      },
+      {
+        "id": "909ad0a1-53f8-4645-a345-0ebf93ea63cc",
+        "incident_id": "3e0d2d9b-f99b-42b2-bf8d-70aaea3beb56",
+        "type": "diagnostic_calls",
+        "used": 1,
+        "limit_value": 5,
+        "updated_at": "2026-12-21T07:13:03.001Z"
+      },
+      {
+        "id": "be621470-491c-4a21-9633-9c324a9f3c1b",
+        "incident_id": "3e0d2d9b-f99b-42b2-bf8d-70aaea3beb56",
+        "type": "model_calls",
+        "used": 1,
+        "limit_value": 12,
+        "updated_at": "2026-12-21T07:13:03.001Z"
+      },
+      {
+        "id": "46d06c51-5806-4a07-85db-89b4db4e1279",
+        "incident_id": "3e0d2d9b-f99b-42b2-bf8d-70aaea3beb56",
+        "type": "input_tokens",
+        "used": 4000,
+        "limit_value": 48000,
+        "updated_at": "2026-12-21T07:13:03.001Z"
+      },
+      {
+        "id": "c8a9a8de-0752-4e3a-9078-5c133968794d",
+        "incident_id": "3e0d2d9b-f99b-42b2-bf8d-70aaea3beb56",
+        "type": "output_tokens",
+        "used": 512,
+        "limit_value": 6144,
+        "updated_at": "2026-12-21T07:13:03.001Z"
+      }
+    ],
+    "audit_events": [
+      {
+        "id": "b798ea27-1b97-4c77-aa6f-3f5261b36da7",
+        "incident_id": "e2936a92-133a-40ea-b51a-aa654b2373e0",
+        "action_attempt_id": null,
+        "type": "http_unhealthy",
+        "title": "Runbook evaluation service health check failed",
+        "details": null,
+        "timestamp": "2026-12-21T07:04:03.001Z"
+      },
+      {
+        "id": "78cbdccf-5a95-46aa-ab16-f5aa8bd6b700",
+        "incident_id": "e2936a92-133a-40ea-b51a-aa654b2373e0",
+        "action_attempt_id": null,
+        "type": "state_transition",
+        "title": "OPEN → INVESTIGATING",
+        "details": null,
+        "timestamp": "2026-12-21T07:04:03.001Z"
+      },
+      {
+        "id": "ad0bd6ff-1b1f-485d-a740-ef12dad1f337",
+        "incident_id": "e2936a92-133a-40ea-b51a-aa654b2373e0",
+        "action_attempt_id": null,
+        "type": "service_model_decision",
+        "title": "check_service",
+        "details": {
+          "usage": {
+            "input": 345,
+            "output": 20,
+            "cost": 0.00089
+          }
+        },
+        "timestamp": "2026-12-21T07:04:03.001Z"
+      },
+      {
+        "id": "140fd191-7d9e-4188-8ff8-d19b4f74d3e8",
+        "incident_id": "e2936a92-133a-40ea-b51a-aa654b2373e0",
+        "action_attempt_id": null,
+        "type": "service_model_decision",
+        "title": "conclude_service",
+        "details": {
+          "usage": {
+            "input": 341,
+            "output": 48,
+            "cost": 0.001162
+          }
+        },
+        "timestamp": "2026-12-21T07:04:03.001Z"
+      },
+      {
+        "id": "4e00394b-6787-4db5-a1b0-0ea7d0c8ecd4",
+        "incident_id": "e2936a92-133a-40ea-b51a-aa654b2373e0",
+        "action_attempt_id": null,
+        "type": "service_diagnosed",
+        "title": "Recorded evidence-checked service conclusion",
+        "details": {
+          "cause": "upstream_healthy",
+          "evidence": [
+            "1944463f-ef52-43da-9d41-425ce62a63ef"
+          ]
+        },
+        "timestamp": "2026-12-21T07:04:03.001Z"
+      },
+      {
+        "id": "369e0869-15b2-4a1e-bd33-8970d044bb6a",
+        "incident_id": "e2936a92-133a-40ea-b51a-aa654b2373e0",
+        "action_attempt_id": null,
+        "type": "http_recovered",
+        "title": "Runbook evaluation service passed three consecutive HTTP checks",
+        "details": null,
+        "timestamp": "2026-12-21T07:05:33.001Z"
+      },
+      {
+        "id": "b3cc9338-71e7-47f1-ac1a-c17ef7553129",
+        "incident_id": "e2936a92-133a-40ea-b51a-aa654b2373e0",
+        "action_attempt_id": null,
+        "type": "runbook_proposed",
+        "title": "Proposed read-only diagnostic runbook",
+        "details": {
+          "runbook_id": "bac05385-7eaf-4dd8-9184-ff922a6ce9d6"
+        },
+        "timestamp": "2026-12-21T07:05:33.001Z"
+      },
+      {
+        "id": "5dcc34a4-915b-45de-b503-30e3c02ee88f",
+        "incident_id": "7574b00c-c737-4d32-9463-119dd17bce8f",
+        "action_attempt_id": null,
+        "type": "http_unhealthy",
+        "title": "Runbook evaluation service health check failed",
+        "details": null,
+        "timestamp": "2026-12-21T07:07:03.001Z"
+      },
+      {
+        "id": "d94fba45-f656-4688-889f-d830459bc86e",
+        "incident_id": "7574b00c-c737-4d32-9463-119dd17bce8f",
+        "action_attempt_id": null,
+        "type": "state_transition",
+        "title": "OPEN → INVESTIGATING",
+        "details": null,
+        "timestamp": "2026-12-21T07:07:03.001Z"
+      },
+      {
+        "id": "09bdec9f-4e2b-4636-a43b-b2213f805354",
+        "incident_id": "7574b00c-c737-4d32-9463-119dd17bce8f",
+        "action_attempt_id": null,
+        "type": "service_model_decision",
+        "title": "check_service",
+        "details": {
+          "usage": {
+            "input": 345,
+            "output": 20,
+            "cost": 0.00089
+          }
+        },
+        "timestamp": "2026-12-21T07:07:03.001Z"
+      },
+      {
+        "id": "0abbc229-3dc0-414a-a93b-9691e327f08b",
+        "incident_id": "7574b00c-c737-4d32-9463-119dd17bce8f",
+        "action_attempt_id": null,
+        "type": "service_model_decision",
+        "title": "conclude_service",
+        "details": {
+          "usage": {
+            "input": 342,
+            "output": 49,
+            "cost": 0.0011740000000000001
+          }
+        },
+        "timestamp": "2026-12-21T07:07:03.001Z"
+      },
+      {
+        "id": "6039c877-11cf-4905-88d1-49a316797f3e",
+        "incident_id": "7574b00c-c737-4d32-9463-119dd17bce8f",
+        "action_attempt_id": null,
+        "type": "service_diagnosed",
+        "title": "Recorded evidence-checked service conclusion",
+        "details": {
+          "cause": "upstream_healthy",
+          "evidence": [
+            "93b32488-a527-4c80-a192-68a7c1836a7b"
+          ]
+        },
+        "timestamp": "2026-12-21T07:07:03.001Z"
+      },
+      {
+        "id": "79d89d7d-9991-4b35-9dea-22f67b924394",
+        "incident_id": "7574b00c-c737-4d32-9463-119dd17bce8f",
+        "action_attempt_id": null,
+        "type": "http_recovered",
+        "title": "Runbook evaluation service passed three consecutive HTTP checks",
+        "details": null,
+        "timestamp": "2026-12-21T07:08:33.001Z"
+      },
+      {
+        "id": "1217e145-3133-4ab0-a131-9bdb39af07a2",
+        "incident_id": "7574b00c-c737-4d32-9463-119dd17bce8f",
+        "action_attempt_id": null,
+        "type": "runbook_validated",
+        "title": "Validated runbook against an independent recorded investigation",
+        "details": {
+          "runbook_id": "bac05385-7eaf-4dd8-9184-ff922a6ce9d6"
+        },
+        "timestamp": "2026-12-21T07:08:33.001Z"
+      },
+      {
+        "id": "4d6a7467-edf2-48f5-9d39-0d9e68507aa7",
+        "incident_id": "e2936a92-133a-40ea-b51a-aa654b2373e0",
+        "action_attempt_id": null,
+        "type": "runbook_approved",
+        "title": "Operator approved runbook",
+        "details": {
+          "runbook_id": "bac05385-7eaf-4dd8-9184-ff922a6ce9d6"
+        },
+        "timestamp": "2026-12-21T07:08:33.001Z"
+      },
+      {
+        "id": "a36b04dc-7e95-4ecf-85b0-fe16fb0e09b4",
+        "incident_id": "3ecf8698-6c81-4ab0-a10d-b38fe1b54255",
+        "action_attempt_id": null,
+        "type": "http_unhealthy",
+        "title": "Runbook evaluation service health check failed",
+        "details": null,
+        "timestamp": "2026-12-21T07:10:03.001Z"
+      },
+      {
+        "id": "e1fa2b48-87ae-4c99-b645-fe911af17e56",
+        "incident_id": "3ecf8698-6c81-4ab0-a10d-b38fe1b54255",
+        "action_attempt_id": null,
+        "type": "state_transition",
+        "title": "OPEN → INVESTIGATING",
+        "details": null,
+        "timestamp": "2026-12-21T07:10:03.001Z"
+      },
+      {
+        "id": "dd159ca2-a7b1-4246-a3f1-2ba3095f92bf",
+        "incident_id": "3ecf8698-6c81-4ab0-a10d-b38fe1b54255",
+        "action_attempt_id": null,
+        "type": "service_runbook_matched",
+        "title": "Runbook matched current diagnostic evidence",
+        "details": {
+          "runbook_id": "bac05385-7eaf-4dd8-9184-ff922a6ce9d6"
+        },
+        "timestamp": "2026-12-21T07:10:03.001Z"
+      },
+      {
+        "id": "50780551-020c-4b59-9c73-0d4738fa87f3",
+        "incident_id": "3ecf8698-6c81-4ab0-a10d-b38fe1b54255",
+        "action_attempt_id": null,
+        "type": "service_diagnosed",
+        "title": "Recorded validated runbook conclusion",
+        "details": {
+          "cause": "upstream_healthy",
+          "evidence": [
+            "ecac3ffc-d7c1-4dbb-bb5c-e82c1260cdb3"
+          ],
+          "runbook_id": "bac05385-7eaf-4dd8-9184-ff922a6ce9d6"
+        },
+        "timestamp": "2026-12-21T07:10:03.001Z"
+      },
+      {
+        "id": "9542da6c-12db-4c08-9928-b24943d54e7a",
+        "incident_id": "3ecf8698-6c81-4ab0-a10d-b38fe1b54255",
+        "action_attempt_id": null,
+        "type": "http_recovered",
+        "title": "Runbook evaluation service passed three consecutive HTTP checks",
+        "details": null,
+        "timestamp": "2026-12-21T07:11:33.001Z"
+      },
+      {
+        "id": "902c7702-397f-4286-bc7f-327a7148b803",
+        "incident_id": "3e0d2d9b-f99b-42b2-bf8d-70aaea3beb56",
+        "action_attempt_id": null,
+        "type": "http_unhealthy",
+        "title": "Runbook evaluation service health check failed",
+        "details": null,
+        "timestamp": "2026-12-21T07:13:03.001Z"
+      },
+      {
+        "id": "61471132-ba6c-4252-b063-c816e79efdf8",
+        "incident_id": "3e0d2d9b-f99b-42b2-bf8d-70aaea3beb56",
+        "action_attempt_id": null,
+        "type": "state_transition",
+        "title": "OPEN → INVESTIGATING",
+        "details": null,
+        "timestamp": "2026-12-21T07:13:03.001Z"
+      },
+      {
+        "id": "dad559fe-f2a2-48a0-8121-95807a4e07ca",
+        "incident_id": "3e0d2d9b-f99b-42b2-bf8d-70aaea3beb56",
+        "action_attempt_id": null,
+        "type": "service_runbook_mismatch",
+        "title": "Current observations do not support the runbook diagnosis",
+        "details": {
+          "runbook_id": "bac05385-7eaf-4dd8-9184-ff922a6ce9d6"
+        },
+        "timestamp": "2026-12-21T07:13:03.001Z"
+      },
+      {
+        "id": "ddf08793-df93-4a11-9dbc-d1895ca68201",
+        "incident_id": "3e0d2d9b-f99b-42b2-bf8d-70aaea3beb56",
+        "action_attempt_id": null,
+        "type": "service_model_decision",
+        "title": "conclude_service",
+        "details": {
+          "usage": {
+            "input": 346,
+            "output": 51,
+            "cost": 0.001202
+          }
+        },
+        "timestamp": "2026-12-21T07:13:03.001Z"
+      },
+      {
+        "id": "4d188ef9-cfee-475b-b964-b9e51a761ab8",
+        "incident_id": "3e0d2d9b-f99b-42b2-bf8d-70aaea3beb56",
+        "action_attempt_id": null,
+        "type": "service_diagnosed",
+        "title": "Recorded evidence-checked service conclusion",
+        "details": {
+          "cause": "inconclusive",
+          "evidence": [
+            "3edd6f12-eed3-4c2b-b819-1126a4a9b21d"
+          ]
+        },
+        "timestamp": "2026-12-21T07:13:03.001Z"
+      },
+      {
+        "id": "4ac960f8-0235-48f2-9404-0e6a6c6fd850",
+        "incident_id": "3e0d2d9b-f99b-42b2-bf8d-70aaea3beb56",
+        "action_attempt_id": null,
+        "type": "http_recovered",
+        "title": "Runbook evaluation service passed three consecutive HTTP checks",
+        "details": null,
+        "timestamp": "2026-12-21T07:14:33.001Z"
+      }
+    ],
+    "resources": [
+      {
+        "id": "svc-app",
+        "name": "Fixture HTTP app",
+        "type": "service"
+      },
+      {
+        "id": "svc-db",
+        "name": "Fixture SQLite dependency",
+        "type": "service"
+      },
+      {
+        "id": "svc-eval-runbook",
+        "name": "Runbook evaluation service",
+        "type": "service"
+      }
+    ],
+    "resource_edges": [
+      {
+        "id": "edge-app-db",
+        "source_resource_id": "svc-app",
+        "target_resource_id": "svc-db",
+        "type": "DEPENDS_ON",
+        "provenance": "declared"
+      }
+    ],
+    "service_runbooks": [
+      {
+        "id": "bac05385-7eaf-4dd8-9184-ff922a6ce9d6",
+        "resource_id": "svc-eval-runbook",
+        "source_incident_id": "e2936a92-133a-40ea-b51a-aa654b2373e0",
+        "cause": "upstream_healthy",
+        "trigger": "monitored_http_failure",
+        "verification": "three_consecutive_http_successes",
+        "dependency_resource_id": null,
+        "config_fingerprint": "d826c790a62f180871266f183fdd33939b5d89f0183d6153a93a220be7859057",
+        "tools": [
+          "upstream_http"
+        ],
+        "source_evidence": [
+          "1944463f-ef52-43da-9d41-425ce62a63ef"
+        ],
+        "validation_incident_id": "7574b00c-c737-4d32-9463-119dd17bce8f",
+        "validation_evidence": [
+          "93b32488-a527-4c80-a192-68a7c1836a7b"
+        ],
+        "status": "approved",
+        "reviewer": "evaluation",
+        "reviewed_at": "2026-12-21T07:08:33.001Z",
+        "created_at": "2026-12-21T07:05:33.001Z",
+        "updated_at": "2026-12-21T07:08:33.001Z"
+      }
+    ]
+  }
+}

@@ -51,3 +51,9 @@ SRE_PI_AUTH=chatgpt npm run --silent sre -- eval-service --model pi
 ```
 
 All ten trials in the [live comparison](dependency-live.json) passed with valid citations and no action attempts. The five deterministic trials and five Pi trials each covered one run per case. OpenAI `gpt-6.1-sol` identified the shared dependency overlap in one model call and left the healthy-dependency case inconclusive after three calls. The overlap citation identifies the related dependency incident and includes the other affected service's recorded check.
+
+## Read-only dependency drill on Dockge
+
+The deployed monitor now includes the reverse proxy that serves Homepage and ntfy. Both services declare it as a dependency. Their normal routes and the proxy's independent default route returned HTTP 200.
+
+In a separate SQLite database on the deployed worker, the drill monitored a deliberately invalid path on each service. Both failed checks returned HTTP 404. The shared proxy returned HTTP 200, and the two investigators found that their direct endpoints were healthy. Pi completed the ntfy investigation with two model calls. The records included a healthy dependency observation for each incident. Restoring the drill's paths closed both incidents after three healthy samples, with zero action attempts. The active monitor continued to use the normal paths throughout.
