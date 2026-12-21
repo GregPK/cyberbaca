@@ -29,3 +29,9 @@ The deployed SQLite database migrated from schema version 3 to 4 after a verifie
 The runbook lifecycle was then exercised on the deployed worker in a separate database derived from the earlier ntfy drill. Approval of the candidate before validation was rejected. A second incident was produced by monitoring an invalid read-only route, while the actual direct endpoint and shared reverse proxy remained healthy. Pi reached the same supported diagnosis using two model calls. The incident resolved after the drill monitor observed three healthy checks, and the candidate was validated and approved.
 
 A third incident used the approved runbook and reached the same diagnosis with one direct HTTP check and zero model calls. Recovery still required three successful monitored HTTP checks before the incident resolved. The isolated database recorded zero action attempts. The production dashboard continued to show the original incident history and zero approved runbooks.
+
+## Automatic discovery
+
+The monitor now discovers a runbook when two independently investigated and resolved incidents have the same resource, configuration fingerprint, supported diagnosis and applicable dependency. It replays the typed plan against both incident histories and stores the result as validated for operator review. `runbook discover` applies the same checks to incidents recorded before discovery was enabled.
+
+Automated tests cover differing diagnoses, recurring eligible diagnoses, historical discovery, deduplication, and disabled runbooks. A discovered runbook only becomes eligible for live use after an operator approves it. The expanded diagnostic checks can also serve as runbook steps.

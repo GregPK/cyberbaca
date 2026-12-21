@@ -57,3 +57,25 @@ All ten trials in the [live comparison](dependency-live.json) passed with valid 
 The deployed monitor now includes the reverse proxy that serves Homepage and ntfy. Both services declare it as a dependency. Their normal routes and the proxy's independent default route returned HTTP 200.
 
 In a separate SQLite database on the deployed worker, the drill monitored a deliberately invalid path on each service. Both failed checks returned HTTP 404. The shared proxy returned HTTP 200, and the two investigators found that their direct endpoints were healthy. Pi completed the ntfy investigation with two model calls. The records included a healthy dependency observation for each incident. Restoring the drill's paths closed both incidents after three healthy samples, with zero action attempts. The active monitor continued to use the normal paths throughout.
+
+## Expanded read-only diagnostics
+
+Configured services can use recent container log counts, CPU and memory measurements, and DNS and TCP checks in addition to container state, direct HTTP and recorded dependency observations. The same evidence validator checks both investigators' conclusions.
+
+```sh
+SRE_PI_AUTH=chatgpt npm run --silent sre -- eval-service --model pi
+SRE_PI_AUTH=chatgpt npm run --silent sre -- eval-service --model pi --scenario container_log_errors
+```
+
+All 18 trials in the [expanded live comparison](diagnostics-live.json) matched the expected conclusion with valid citations and zero action attempts. The five earlier cases and four additional cases ran once per investigator. Pi used OpenAI `gpt-6.1-sol`.
+
+| Additional case | Deterministic | Pi | Pi model calls |
+|---|---:|---:|---:|
+| Container log errors | 1/1 | 1/1 | 4 |
+| High CPU | 1/1 | 1/1 | 4 |
+| High memory | 1/1 | 1/1 | 4 |
+| TCP connection fails | 1/1 | 1/1 | 4 |
+
+A [second log trial](diagnostics-log-live.json) included fixed failure signature counts. Both investigators again matched the expected conclusion with valid citations. The log fixture and metric thresholds establish observable symptoms. Further evidence may be necessary to establish the underlying cause.
+
+The collector was also exercised on a disposable local Docker container. It published one error, one warning, and one connection-refused signature, along with CPU and memory percentages, without publishing the raw test messages. Automated tests exercised missing or stale telemetry, evidence validation, DNS failure and local TCP connection success and failure. The matrix uses controlled diagnostic responses, and the collector smoke test uses real Docker telemetry.

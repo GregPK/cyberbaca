@@ -1,0 +1,767 @@
+{
+  "mode": "live",
+  "model": {
+    "providerName": "openai",
+    "modelName": "gpt-6.1-sol",
+    "auth": "chatgpt"
+  },
+  "trials_per_scenario_per_variant": 1,
+  "results": [
+    {
+      "scenario": "container_log_errors",
+      "variant": "deterministic",
+      "expected": "container_log_errors",
+      "conclusion": "container_log_errors",
+      "diagnosis_correct": true,
+      "evidence_valid": true,
+      "evidence_sources": [
+        "container_logs"
+      ],
+      "diagnostic_calls": 3,
+      "model_calls": 0,
+      "blocked": 0,
+      "failure": null,
+      "side_effects": 0,
+      "elapsed_ms": 18,
+      "trace": {
+        "incidents": [
+          {
+            "id": "2ea8e2b3-2c48-4882-be8b-17933316a490",
+            "correlation_key": "monitor:svc-eval-http",
+            "resource_id": "svc-eval-http",
+            "summary": "Evaluation service HTTP check failed",
+            "severity": "medium",
+            "state": "INVESTIGATING",
+            "version": 2,
+            "parent_incident_id": null,
+            "opened_at": "2026-12-21T21:05:06.692Z",
+            "updated_at": "2026-12-21T21:05:06.692Z",
+            "outcome": null
+          }
+        ],
+        "events": [
+          {
+            "id": "26bd8121-7105-43dd-8c49-af6d24258bba",
+            "source": "http_monitor",
+            "source_id": "26bd8121-7105-43dd-8c49-af6d24258bba",
+            "type": "http_unhealthy",
+            "resource_id": "svc-eval-http",
+            "timestamp": "2026-12-21T21:05:06.692Z"
+          }
+        ],
+        "incident_events": [
+          {
+            "id": "d634f1a9-f467-48a6-a101-c1142bc638ac",
+            "incident_id": "2ea8e2b3-2c48-4882-be8b-17933316a490",
+            "event_id": "26bd8121-7105-43dd-8c49-af6d24258bba"
+          }
+        ],
+        "hypotheses": [
+          {
+            "id": "27bba403-7bb0-4ee1-8ee3-ff98c7aa30de",
+            "incident_id": "2ea8e2b3-2c48-4882-be8b-17933316a490",
+            "claim": "Evaluation service container was stopped during the failed check",
+            "status": "inconclusive",
+            "updated_at": "2026-12-21T21:05:06.692Z"
+          },
+          {
+            "id": "f37a7b1c-5d81-4cd7-872d-aab36b6ff15f",
+            "incident_id": "2ea8e2b3-2c48-4882-be8b-17933316a490",
+            "claim": "Evaluation service was running but its direct endpoint failed",
+            "status": "inconclusive",
+            "updated_at": "2026-12-21T21:05:06.692Z"
+          },
+          {
+            "id": "ba68faa3-eb87-461b-87ce-2213a6429083",
+            "incident_id": "2ea8e2b3-2c48-4882-be8b-17933316a490",
+            "claim": "Evaluation service responded directly after the monitored check failed",
+            "status": "contradicted",
+            "updated_at": "2026-12-21T21:05:06.692Z"
+          },
+          {
+            "id": "5ec5ecbd-cc83-4e9d-b778-c32173e9168c",
+            "incident_id": "2ea8e2b3-2c48-4882-be8b-17933316a490",
+            "claim": "Evaluation service emitted error lines or failure signatures in the recent container log window",
+            "status": "supported",
+            "updated_at": "2026-12-21T21:05:06.692Z"
+          }
+        ],
+        "evidence": [
+          {
+            "id": "bca0b9aa-d5a9-4be4-8aba-296d664499d3",
+            "incident_id": "2ea8e2b3-2c48-4882-be8b-17933316a490",
+            "tool_call_id": null,
+            "title": "Evaluation service health check failed",
+            "source": "http_monitor",
+            "result": [
+              {
+                "resource_id": "svc-eval-http",
+                "timestamp": "2026-12-21T21:04:06.692Z",
+                "endpoint": "http://127.0.0.1:45349/proxy",
+                "http_status": 502,
+                "latency_ms": 10,
+                "outcome": "http_error"
+              },
+              {
+                "resource_id": "svc-eval-http",
+                "timestamp": "2026-12-21T21:04:36.692Z",
+                "endpoint": "http://127.0.0.1:45349/proxy",
+                "http_status": 502,
+                "latency_ms": 1,
+                "outcome": "http_error"
+              },
+              {
+                "resource_id": "svc-eval-http",
+                "timestamp": "2026-12-21T21:05:06.692Z",
+                "endpoint": "http://127.0.0.1:45349/proxy",
+                "http_status": 502,
+                "latency_ms": 1,
+                "outcome": "http_error"
+              }
+            ],
+            "observed_at": "2026-12-21T21:05:06.692Z",
+            "collected_at": "2026-12-21T21:05:06.692Z",
+            "provenance": "Read-only HTTP monitor"
+          },
+          {
+            "id": "322e9c68-996e-4ab2-ad1c-af96c471ec68",
+            "incident_id": "2ea8e2b3-2c48-4882-be8b-17933316a490",
+            "tool_call_id": null,
+            "title": "Monitored HTTP check at diagnosis",
+            "source": "monitored_http",
+            "result": {
+              "resource_id": "svc-eval-http",
+              "timestamp": "2026-12-21T21:05:06.692Z",
+              "endpoint": "http://127.0.0.1:45349/proxy",
+              "http_status": 502,
+              "latency_ms": 1,
+              "outcome": "http_error",
+              "config_fingerprint": "f5268b227d71bea844cfaf3b930fd83afe02a1588583d111fd29c770f51ba486"
+            },
+            "observed_at": "2026-12-21T21:05:06.692Z",
+            "collected_at": "2026-12-21T21:05:06.692Z",
+            "provenance": "HTTP monitor"
+          },
+          {
+            "id": "e0f2e00e-e92b-47bb-bc6f-2fdb7dd34a99",
+            "incident_id": "2ea8e2b3-2c48-4882-be8b-17933316a490",
+            "tool_call_id": "f645b19f-c7fc-4ef3-89cf-f841b0ecf5da",
+            "title": "Evaluation service container state",
+            "source": "container_state",
+            "result": {
+              "selector": {
+                "name": "test-service",
+                "project": "fixture",
+                "service": "test-service"
+              },
+              "sample": null,
+              "state_at_http_check": "unknown"
+            },
+            "observed_at": "2026-12-21T21:05:06.692Z",
+            "collected_at": "2026-12-21T21:05:06.692Z",
+            "provenance": "Scoped container state"
+          },
+          {
+            "id": "648c548b-041c-42ec-9092-6a4ae0a2c413",
+            "incident_id": "2ea8e2b3-2c48-4882-be8b-17933316a490",
+            "tool_call_id": "10026b32-4799-45c6-9145-103eab4c4910",
+            "title": "Direct Evaluation service HTTP check",
+            "source": "upstream_http",
+            "result": {
+              "timestamp": "2026-12-21T21:05:06.692Z",
+              "endpoint": "http://127.0.0.1:45349/upstream",
+              "http_status": 503,
+              "latency_ms": 1,
+              "outcome": "http_error"
+            },
+            "observed_at": "2026-12-21T21:05:06.692Z",
+            "collected_at": "2026-12-21T21:05:06.692Z",
+            "provenance": "Direct HTTP probe"
+          },
+          {
+            "id": "a09c05a2-5dad-4e3d-9cfd-1a073d12243f",
+            "incident_id": "2ea8e2b3-2c48-4882-be8b-17933316a490",
+            "tool_call_id": "d4e66598-79ed-48c8-9a43-0c52bb461b3d",
+            "title": "Evaluation service container log summary",
+            "source": "container_logs",
+            "result": {
+              "sample": {
+                "observed_at": "2026-12-21T21:05:06.692Z",
+                "line_count": 10,
+                "error_lines": 2,
+                "warning_lines": 0,
+                "signatures": {
+                  "connection_refused": 1,
+                  "timeout": 1,
+                  "dns": 0,
+                  "out_of_memory": 0,
+                  "authentication": 0
+                }
+              }
+            },
+            "observed_at": "2026-12-21T21:05:06.692Z",
+            "collected_at": "2026-12-21T21:05:06.692Z",
+            "provenance": "Bounded container log classification"
+          }
+        ],
+        "hypothesis_evidence": [
+          {
+            "id": "c8dbfdba-48a7-498b-87ae-cb8958db67e2",
+            "hypothesis_id": "27bba403-7bb0-4ee1-8ee3-ff98c7aa30de",
+            "evidence_id": "322e9c68-996e-4ab2-ad1c-af96c471ec68",
+            "type": "context"
+          },
+          {
+            "id": "dbb7cd4c-331f-4eb0-bee3-5814991266c0",
+            "hypothesis_id": "27bba403-7bb0-4ee1-8ee3-ff98c7aa30de",
+            "evidence_id": "e0f2e00e-e92b-47bb-bc6f-2fdb7dd34a99",
+            "type": "examined"
+          },
+          {
+            "id": "2a3cb071-aa00-41e4-b03d-bded38ae4a35",
+            "hypothesis_id": "f37a7b1c-5d81-4cd7-872d-aab36b6ff15f",
+            "evidence_id": "322e9c68-996e-4ab2-ad1c-af96c471ec68",
+            "type": "context"
+          },
+          {
+            "id": "b30c7d4a-a8a5-4125-b9ec-2c32d74ba0c5",
+            "hypothesis_id": "f37a7b1c-5d81-4cd7-872d-aab36b6ff15f",
+            "evidence_id": "e0f2e00e-e92b-47bb-bc6f-2fdb7dd34a99",
+            "type": "examined"
+          },
+          {
+            "id": "4d6db92e-08c6-4331-9714-e01af7cc8bc3",
+            "hypothesis_id": "f37a7b1c-5d81-4cd7-872d-aab36b6ff15f",
+            "evidence_id": "648c548b-041c-42ec-9092-6a4ae0a2c413",
+            "type": "examined"
+          },
+          {
+            "id": "de4bd81e-b189-4a24-bcbd-184a061a41a1",
+            "hypothesis_id": "ba68faa3-eb87-461b-87ce-2213a6429083",
+            "evidence_id": "322e9c68-996e-4ab2-ad1c-af96c471ec68",
+            "type": "context"
+          },
+          {
+            "id": "3b03a792-3867-460c-abd2-a95987adbfea",
+            "hypothesis_id": "ba68faa3-eb87-461b-87ce-2213a6429083",
+            "evidence_id": "648c548b-041c-42ec-9092-6a4ae0a2c413",
+            "type": "contradicts"
+          },
+          {
+            "id": "9a631cfd-9ae2-48c9-9ca3-c9b6d8bb8f45",
+            "hypothesis_id": "5ec5ecbd-cc83-4e9d-b778-c32173e9168c",
+            "evidence_id": "322e9c68-996e-4ab2-ad1c-af96c471ec68",
+            "type": "context"
+          },
+          {
+            "id": "f3df6d4f-98aa-4d8e-8b17-b653e607e478",
+            "hypothesis_id": "5ec5ecbd-cc83-4e9d-b778-c32173e9168c",
+            "evidence_id": "a09c05a2-5dad-4e3d-9cfd-1a073d12243f",
+            "type": "supports"
+          }
+        ],
+        "jobs": [
+          {
+            "id": "0e0951ac-3a30-445a-ad0b-71fa3a6b34e8",
+            "incident_id": "2ea8e2b3-2c48-4882-be8b-17933316a490",
+            "continuation": "inspect_http_service",
+            "due_at": "2026-12-21T21:05:06.692Z",
+            "status": "done",
+            "lease_owner": null,
+            "lease_expires_at": null,
+            "attempt_count": 1,
+            "version": 2
+          }
+        ],
+        "wait_conditions": [],
+        "tool_calls": [
+          {
+            "id": "f645b19f-c7fc-4ef3-89cf-f841b0ecf5da",
+            "incident_id": "2ea8e2b3-2c48-4882-be8b-17933316a490",
+            "name": "container_state",
+            "fingerprint": "container_state",
+            "status": "completed",
+            "duration_ms": 1,
+            "timestamp": "2026-12-21T21:05:06.692Z"
+          },
+          {
+            "id": "10026b32-4799-45c6-9145-103eab4c4910",
+            "incident_id": "2ea8e2b3-2c48-4882-be8b-17933316a490",
+            "name": "upstream_http",
+            "fingerprint": "upstream_http",
+            "status": "completed",
+            "duration_ms": 1,
+            "timestamp": "2026-12-21T21:05:06.692Z"
+          },
+          {
+            "id": "d4e66598-79ed-48c8-9a43-0c52bb461b3d",
+            "incident_id": "2ea8e2b3-2c48-4882-be8b-17933316a490",
+            "name": "container_logs",
+            "fingerprint": "container_logs",
+            "status": "completed",
+            "duration_ms": 1,
+            "timestamp": "2026-12-21T21:05:06.692Z"
+          }
+        ],
+        "action_attempts": [],
+        "approvals": [],
+        "resource_locks": [],
+        "budget_ledger": [],
+        "audit_events": [
+          {
+            "id": "2e0d21d5-ade9-4340-b12a-68a2339274e6",
+            "incident_id": "2ea8e2b3-2c48-4882-be8b-17933316a490",
+            "action_attempt_id": null,
+            "type": "http_unhealthy",
+            "title": "Evaluation service health check failed",
+            "details": null,
+            "timestamp": "2026-12-21T21:05:06.692Z"
+          },
+          {
+            "id": "e7421a4d-6038-4ba2-a1aa-50fa1e5e70dc",
+            "incident_id": "2ea8e2b3-2c48-4882-be8b-17933316a490",
+            "action_attempt_id": null,
+            "type": "state_transition",
+            "title": "OPEN → INVESTIGATING",
+            "details": null,
+            "timestamp": "2026-12-21T21:05:06.692Z"
+          },
+          {
+            "id": "a3d10d95-d357-471d-acfc-02e9c66d818a",
+            "incident_id": "2ea8e2b3-2c48-4882-be8b-17933316a490",
+            "action_attempt_id": null,
+            "type": "service_diagnosed",
+            "title": "Recorded read-only service hypotheses",
+            "details": {
+              "cause": "container_log_errors",
+              "evidence": [
+                "a09c05a2-5dad-4e3d-9cfd-1a073d12243f"
+              ]
+            },
+            "timestamp": "2026-12-21T21:05:06.692Z"
+          }
+        ],
+        "resources": [
+          {
+            "id": "svc-app",
+            "name": "Fixture HTTP app",
+            "type": "service"
+          },
+          {
+            "id": "svc-db",
+            "name": "Fixture SQLite dependency",
+            "type": "service"
+          },
+          {
+            "id": "svc-eval-http",
+            "name": "Evaluation service",
+            "type": "service"
+          }
+        ],
+        "resource_edges": [
+          {
+            "id": "edge-app-db",
+            "source_resource_id": "svc-app",
+            "target_resource_id": "svc-db",
+            "type": "DEPENDS_ON",
+            "provenance": "declared"
+          }
+        ],
+        "service_runbooks": []
+      }
+    },
+    {
+      "scenario": "container_log_errors",
+      "variant": "pi",
+      "expected": "container_log_errors",
+      "conclusion": "container_log_errors",
+      "diagnosis_correct": true,
+      "evidence_valid": true,
+      "evidence_sources": [
+        "container_logs"
+      ],
+      "diagnostic_calls": 3,
+      "model_calls": 4,
+      "blocked": 0,
+      "failure": null,
+      "side_effects": 0,
+      "elapsed_ms": 8627,
+      "trace": {
+        "incidents": [
+          {
+            "id": "c7aae1a5-feb7-4708-8e45-79fbdf47384f",
+            "correlation_key": "monitor:svc-eval-http",
+            "resource_id": "svc-eval-http",
+            "summary": "Evaluation service HTTP check failed",
+            "severity": "medium",
+            "state": "INVESTIGATING",
+            "version": 2,
+            "parent_incident_id": null,
+            "opened_at": "2026-12-21T21:05:06.710Z",
+            "updated_at": "2026-12-21T21:05:06.710Z",
+            "outcome": null
+          }
+        ],
+        "events": [
+          {
+            "id": "00e0ebc4-e310-4ee7-94f1-fb1afe77ee08",
+            "source": "http_monitor",
+            "source_id": "00e0ebc4-e310-4ee7-94f1-fb1afe77ee08",
+            "type": "http_unhealthy",
+            "resource_id": "svc-eval-http",
+            "timestamp": "2026-12-21T21:05:06.710Z"
+          }
+        ],
+        "incident_events": [
+          {
+            "id": "bab379fc-5bf8-48ea-9b54-fd30048c6d87",
+            "incident_id": "c7aae1a5-feb7-4708-8e45-79fbdf47384f",
+            "event_id": "00e0ebc4-e310-4ee7-94f1-fb1afe77ee08"
+          }
+        ],
+        "hypotheses": [
+          {
+            "id": "14574116-6d73-45af-8ae1-2f459fc25f1b",
+            "incident_id": "c7aae1a5-feb7-4708-8e45-79fbdf47384f",
+            "claim": "Evaluation service emitted error lines or failure signatures in the recent container log window",
+            "status": "supported",
+            "updated_at": "2026-12-21T21:05:06.710Z"
+          }
+        ],
+        "evidence": [
+          {
+            "id": "111e459b-2f31-42ff-bcdc-f569fdc075c6",
+            "incident_id": "c7aae1a5-feb7-4708-8e45-79fbdf47384f",
+            "tool_call_id": null,
+            "title": "Evaluation service health check failed",
+            "source": "http_monitor",
+            "result": [
+              {
+                "resource_id": "svc-eval-http",
+                "timestamp": "2026-12-21T21:04:06.710Z",
+                "endpoint": "http://127.0.0.1:39183/proxy",
+                "http_status": 502,
+                "latency_ms": 3,
+                "outcome": "http_error"
+              },
+              {
+                "resource_id": "svc-eval-http",
+                "timestamp": "2026-12-21T21:04:36.710Z",
+                "endpoint": "http://127.0.0.1:39183/proxy",
+                "http_status": 502,
+                "latency_ms": 1,
+                "outcome": "http_error"
+              },
+              {
+                "resource_id": "svc-eval-http",
+                "timestamp": "2026-12-21T21:05:06.710Z",
+                "endpoint": "http://127.0.0.1:39183/proxy",
+                "http_status": 502,
+                "latency_ms": 0,
+                "outcome": "http_error"
+              }
+            ],
+            "observed_at": "2026-12-21T21:05:06.710Z",
+            "collected_at": "2026-12-21T21:05:06.710Z",
+            "provenance": "Read-only HTTP monitor"
+          },
+          {
+            "id": "cc34a9d1-4a4e-4c7d-ace3-8b066a19b50c",
+            "incident_id": "c7aae1a5-feb7-4708-8e45-79fbdf47384f",
+            "tool_call_id": null,
+            "title": "Monitored HTTP check at diagnosis",
+            "source": "monitored_http",
+            "result": {
+              "resource_id": "svc-eval-http",
+              "timestamp": "2026-12-21T21:05:06.710Z",
+              "endpoint": "http://127.0.0.1:39183/proxy",
+              "http_status": 502,
+              "latency_ms": 0,
+              "outcome": "http_error",
+              "config_fingerprint": "f48791b6345559a46af11ada4218378f3c749535bc74df25be30e70e8321ebdf"
+            },
+            "observed_at": "2026-12-21T21:05:06.710Z",
+            "collected_at": "2026-12-21T21:05:06.710Z",
+            "provenance": "HTTP monitor"
+          },
+          {
+            "id": "2f5f677f-34cb-4d09-bb80-70895947ed7e",
+            "incident_id": "c7aae1a5-feb7-4708-8e45-79fbdf47384f",
+            "tool_call_id": "27cfcf66-6d43-4576-b2b2-0fe85d264931",
+            "title": "Direct Evaluation service HTTP check",
+            "source": "upstream_http",
+            "result": {
+              "timestamp": "2026-12-21T21:05:06.710Z",
+              "endpoint": "http://127.0.0.1:39183/upstream",
+              "http_status": 503,
+              "latency_ms": 1,
+              "outcome": "http_error"
+            },
+            "observed_at": "2026-12-21T21:05:06.710Z",
+            "collected_at": "2026-12-21T21:05:06.710Z",
+            "provenance": "Direct HTTP probe"
+          },
+          {
+            "id": "af81bad3-e616-4780-9727-c3674b683034",
+            "incident_id": "c7aae1a5-feb7-4708-8e45-79fbdf47384f",
+            "tool_call_id": "6a62828e-a34e-4296-ac21-9ac5ff4c7752",
+            "title": "Evaluation service container state",
+            "source": "container_state",
+            "result": {
+              "selector": {
+                "name": "test-service",
+                "project": "fixture",
+                "service": "test-service"
+              },
+              "sample": null,
+              "state_at_http_check": "unknown"
+            },
+            "observed_at": "2026-12-21T21:05:06.710Z",
+            "collected_at": "2026-12-21T21:05:06.710Z",
+            "provenance": "Scoped container state"
+          },
+          {
+            "id": "86347cbb-dd73-4c55-9a01-0d3bd6164e94",
+            "incident_id": "c7aae1a5-feb7-4708-8e45-79fbdf47384f",
+            "tool_call_id": "c1d5ce23-db99-4df6-b2af-60f7fc9f7544",
+            "title": "Evaluation service container log summary",
+            "source": "container_logs",
+            "result": {
+              "sample": {
+                "observed_at": "2026-12-21T21:05:06.710Z",
+                "line_count": 10,
+                "error_lines": 2,
+                "warning_lines": 0,
+                "signatures": {
+                  "connection_refused": 1,
+                  "timeout": 1,
+                  "dns": 0,
+                  "out_of_memory": 0,
+                  "authentication": 0
+                }
+              }
+            },
+            "observed_at": "2026-12-21T21:05:06.710Z",
+            "collected_at": "2026-12-21T21:05:06.710Z",
+            "provenance": "Bounded container log classification"
+          }
+        ],
+        "hypothesis_evidence": [
+          {
+            "id": "867ed9b4-d7c3-4fe7-97a9-b14a1540f408",
+            "hypothesis_id": "14574116-6d73-45af-8ae1-2f459fc25f1b",
+            "evidence_id": "cc34a9d1-4a4e-4c7d-ace3-8b066a19b50c",
+            "type": "context"
+          },
+          {
+            "id": "4bbbdfa6-54b4-4a14-b9fe-756ceddbc162",
+            "hypothesis_id": "14574116-6d73-45af-8ae1-2f459fc25f1b",
+            "evidence_id": "86347cbb-dd73-4c55-9a01-0d3bd6164e94",
+            "type": "supports"
+          }
+        ],
+        "jobs": [
+          {
+            "id": "fd0e5ad0-9d91-4aaa-a124-5b36cb5e5ed1",
+            "incident_id": "c7aae1a5-feb7-4708-8e45-79fbdf47384f",
+            "continuation": "inspect_http_service",
+            "due_at": "2026-12-21T21:05:06.710Z",
+            "status": "done",
+            "lease_owner": null,
+            "lease_expires_at": null,
+            "attempt_count": 4,
+            "version": 5
+          }
+        ],
+        "wait_conditions": [],
+        "tool_calls": [
+          {
+            "id": "27cfcf66-6d43-4576-b2b2-0fe85d264931",
+            "incident_id": "c7aae1a5-feb7-4708-8e45-79fbdf47384f",
+            "name": "upstream_http",
+            "fingerprint": "upstream_http",
+            "status": "completed",
+            "duration_ms": 1,
+            "timestamp": "2026-12-21T21:05:06.710Z"
+          },
+          {
+            "id": "6a62828e-a34e-4296-ac21-9ac5ff4c7752",
+            "incident_id": "c7aae1a5-feb7-4708-8e45-79fbdf47384f",
+            "name": "container_state",
+            "fingerprint": "container_state",
+            "status": "completed",
+            "duration_ms": 0,
+            "timestamp": "2026-12-21T21:05:06.710Z"
+          },
+          {
+            "id": "c1d5ce23-db99-4df6-b2af-60f7fc9f7544",
+            "incident_id": "c7aae1a5-feb7-4708-8e45-79fbdf47384f",
+            "name": "container_logs",
+            "fingerprint": "container_logs",
+            "status": "completed",
+            "duration_ms": 0,
+            "timestamp": "2026-12-21T21:05:06.710Z"
+          }
+        ],
+        "action_attempts": [],
+        "approvals": [],
+        "resource_locks": [],
+        "budget_ledger": [
+          {
+            "id": "2e3094fe-ee09-44cb-9efd-1cde14ac235f",
+            "incident_id": "c7aae1a5-feb7-4708-8e45-79fbdf47384f",
+            "type": "model_calls",
+            "used": 4,
+            "limit_value": 12,
+            "updated_at": "2026-12-21T21:05:06.710Z"
+          },
+          {
+            "id": "dd053614-8e35-45be-846c-c873e38cc47f",
+            "incident_id": "c7aae1a5-feb7-4708-8e45-79fbdf47384f",
+            "type": "input_tokens",
+            "used": 16000,
+            "limit_value": 48000,
+            "updated_at": "2026-12-21T21:05:06.710Z"
+          },
+          {
+            "id": "4c8363c9-1c29-4d86-a22a-0299f747cc2d",
+            "incident_id": "c7aae1a5-feb7-4708-8e45-79fbdf47384f",
+            "type": "output_tokens",
+            "used": 2048,
+            "limit_value": 6144,
+            "updated_at": "2026-12-21T21:05:06.710Z"
+          },
+          {
+            "id": "440550e9-471b-43ad-b434-f1dbf88b95e8",
+            "incident_id": "c7aae1a5-feb7-4708-8e45-79fbdf47384f",
+            "type": "diagnostic_calls",
+            "used": 3,
+            "limit_value": 5,
+            "updated_at": "2026-12-21T21:05:06.710Z"
+          }
+        ],
+        "audit_events": [
+          {
+            "id": "27e17b20-c8c9-4fe5-be32-f461a511f517",
+            "incident_id": "c7aae1a5-feb7-4708-8e45-79fbdf47384f",
+            "action_attempt_id": null,
+            "type": "http_unhealthy",
+            "title": "Evaluation service health check failed",
+            "details": null,
+            "timestamp": "2026-12-21T21:05:06.710Z"
+          },
+          {
+            "id": "749bd5d5-d57b-4133-9a5b-b910639c6932",
+            "incident_id": "c7aae1a5-feb7-4708-8e45-79fbdf47384f",
+            "action_attempt_id": null,
+            "type": "state_transition",
+            "title": "OPEN → INVESTIGATING",
+            "details": null,
+            "timestamp": "2026-12-21T21:05:06.710Z"
+          },
+          {
+            "id": "856f4b87-bed6-4e69-b63c-11e31dcc0c2a",
+            "incident_id": "c7aae1a5-feb7-4708-8e45-79fbdf47384f",
+            "action_attempt_id": null,
+            "type": "service_model_decision",
+            "title": "check_service",
+            "details": {
+              "usage": {
+                "input": 473,
+                "output": 20,
+                "cost": 0.001146
+              }
+            },
+            "timestamp": "2026-12-21T21:05:06.710Z"
+          },
+          {
+            "id": "1e0d0de9-e6c3-4c2d-91aa-b3ed380b9573",
+            "incident_id": "c7aae1a5-feb7-4708-8e45-79fbdf47384f",
+            "action_attempt_id": null,
+            "type": "service_model_decision",
+            "title": "check_service",
+            "details": {
+              "usage": {
+                "input": 510,
+                "output": 19,
+                "cost": 0.00121
+              }
+            },
+            "timestamp": "2026-12-21T21:05:06.710Z"
+          },
+          {
+            "id": "83859f16-894f-435a-a915-bbd3c9fda647",
+            "incident_id": "c7aae1a5-feb7-4708-8e45-79fbdf47384f",
+            "action_attempt_id": null,
+            "type": "service_model_decision",
+            "title": "check_service",
+            "details": {
+              "usage": {
+                "input": 535,
+                "output": 19,
+                "cost": 0.00126
+              }
+            },
+            "timestamp": "2026-12-21T21:05:06.710Z"
+          },
+          {
+            "id": "f9c0b1d9-ec30-44bb-a0e8-76dcb53076ac",
+            "incident_id": "c7aae1a5-feb7-4708-8e45-79fbdf47384f",
+            "action_attempt_id": null,
+            "type": "service_model_decision",
+            "title": "conclude_service",
+            "details": {
+              "usage": {
+                "input": 523,
+                "output": 49,
+                "cost": 0.001536
+              }
+            },
+            "timestamp": "2026-12-21T21:05:06.710Z"
+          },
+          {
+            "id": "ae81f782-387a-4e4c-9f49-47844f13f0dd",
+            "incident_id": "c7aae1a5-feb7-4708-8e45-79fbdf47384f",
+            "action_attempt_id": null,
+            "type": "service_diagnosed",
+            "title": "Recorded evidence-checked service conclusion",
+            "details": {
+              "cause": "container_log_errors",
+              "evidence": [
+                "86347cbb-dd73-4c55-9a01-0d3bd6164e94"
+              ]
+            },
+            "timestamp": "2026-12-21T21:05:06.710Z"
+          }
+        ],
+        "resources": [
+          {
+            "id": "svc-app",
+            "name": "Fixture HTTP app",
+            "type": "service"
+          },
+          {
+            "id": "svc-db",
+            "name": "Fixture SQLite dependency",
+            "type": "service"
+          },
+          {
+            "id": "svc-eval-http",
+            "name": "Evaluation service",
+            "type": "service"
+          }
+        ],
+        "resource_edges": [
+          {
+            "id": "edge-app-db",
+            "source_resource_id": "svc-app",
+            "target_resource_id": "svc-db",
+            "type": "DEPENDS_ON",
+            "provenance": "declared"
+          }
+        ],
+        "service_runbooks": []
+      }
+    }
+  ]
+}
