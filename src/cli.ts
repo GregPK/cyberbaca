@@ -18,6 +18,7 @@ import { makePiReasoner, makePiServiceReasoner, piModelSettings } from "./pi.ts"
 import { Runtime } from "./runtime.ts";
 import { Store } from "./store.ts";
 import { discoverExistingRunbooks, getRunbook, proposeRunbook, reviewRunbook, validateRunbook } from "./runbooks.ts";
+import { authorizeRunbookRecovery, revokeRunbookRecovery } from "./runbook-recovery.ts";
 import type { ServiceReasoner } from "./service-investigation.ts";
 
 const help = `Usage: npm run --silent sre -- <command> [options]
@@ -33,6 +34,7 @@ const help = `Usage: npm run --silent sre -- <command> [options]
   mutations enable | disable
   runbook propose INCIDENT_ID | validate RUNBOOK_ID VALIDATION_INCIDENT_ID
   runbook discover | list | show RUNBOOK_ID | approve RUNBOOK_ID | disable RUNBOOK_ID
+  runbook authorize-recovery RUNBOOK_ID PROOF_ACTION_ID | revoke-recovery RUNBOOK_ID
   snapshot
   auth login | logout
   eval [--model scripted|pi] [--scenario NAME] [--variant all|baseline|structured|enhanced]
@@ -180,9 +182,16 @@ async function main() {
         print(store.snapshot().service_runbooks.find(row => row.id === id));
       } else if (subcommand === "propose" && id) print(proposeRunbook(store, id));
       else if (subcommand === "validate" && id && positionals[3]) print(validateRunbook(store, id, positionals[3]));
+      else if (subcommand === "authorize-recovery" && id && positionals[3]) {
+        const book = getRunbook(store, id);
+        const path = resolve(process.env.SRE_MONITOR_CONFIG ?? "config/monitors.json");
+        const target = parseMonitorConfig(await readFile(path, "utf8")).find(row => row.id === book.resource_id);
+        if (!target) throw new Error("Runbook resource is not configured");
+        print(authorizeRunbookRecovery(store, id, positionals[3], target, userInfo().username));
+      } else if (subcommand === "revoke-recovery" && id) print(revokeRunbookRecovery(store, id, userInfo().username));
       else if (id && (subcommand === "approve" || subcommand === "disable")) {
         print(reviewRunbook(store, id, subcommand === "approve" ? "approved" : "disabled", userInfo().username));
-      } else throw new Error("Use runbook discover, propose, validate, list, show, approve, or disable");
+      } else throw new Error("Use runbook discover, propose, validate, list, show, approve, disable, authorize-recovery, or revoke-recovery");
       return;
     }
     if (command === "alert" && subcommand === "serve") {

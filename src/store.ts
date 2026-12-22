@@ -23,7 +23,7 @@ export class Store {
     this.db.exec("PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON");
     this.transaction(() => {
       const current = this.get<{ user_version: number }>("PRAGMA user_version")!.user_version;
-      if (current < 0 || current > 5) throw new Error("Unsupported SQLite schema version");
+      if (current < 0 || current > 6) throw new Error("Unsupported SQLite schema version");
       if (current === 0) {
         this.db.exec(readFileSync(new URL("./schema.sql", import.meta.url), "utf8"));
       }
@@ -39,9 +39,11 @@ export class Store {
       if (current === 4) {
         this.db.exec("ALTER TABLE service_runbooks RENAME TO service_runbooks_v4; DROP INDEX one_approved_service_runbook");
         this.db.exec(readFileSync(new URL("./runbook-schema.sql", import.meta.url), "utf8"));
-        this.db.exec("INSERT INTO service_runbooks SELECT * FROM service_runbooks_v4; DROP TABLE service_runbooks_v4");
+        const columns = this.all<{ name: string }>("PRAGMA table_info(service_runbooks)").map(row => row.name).join(",");
+        this.db.exec(`INSERT INTO service_runbooks (${columns}) SELECT ${columns} FROM service_runbooks_v4; DROP TABLE service_runbooks_v4`);
       }
-      if (current < 5) this.db.exec("PRAGMA user_version=5");
+      if (current < 6) this.db.exec(`ALTER TABLE service_runbooks ADD COLUMN recovery_authorization TEXT
+        CHECK(recovery_authorization IS NULL OR json_valid(recovery_authorization)); PRAGMA user_version=6`);
     });
   }
 

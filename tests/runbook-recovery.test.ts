@@ -1,0 +1,171 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { Lab } from "../fixtures/lab.ts";
+import { scripted } from "../src/domain.ts";
+import { parseMonitorConfig } from "../src/monitor-config.ts";
+import { monitorIntervalMs, pollMonitoredServices } from "../src/monitor.ts";
+import type { ContainerIdentity, RemediationBroker } from "../src/remediation.ts";
+import { Runtime } from "../src/runtime.ts";
+import { Store } from "../src/store.ts";
+import { reviewRunbook } from "../src/runbooks.ts";
+import { authorizeRunbookRecovery, revokeRunbookRecovery } from "../src/runbook-recovery.ts";
+
+const resource = "svc-autonomous";
+const selector = { name: "autonomous-fixture", project: "recovery", service: "app" };
+const config = { id: resource, name: "Recovery fixture", probe: { url: "http://fixture.test/health" },
+  upstream: { url: "http://fixture.test/direct" }, container: selector, remediation: { restartContainer: true } };
+const targets = () => parseMonitorConfig(JSON.stringify({ services: [config] }));
+
+for (const scenario of ["verified", "diagnostic_only", "revoked_before_dispatch", "replaced_container", "changed_configuration",
+  "disabled_mutations", "mismatched_diagnosis", "disabled_runbook"] as const) {
+  test("autonomous runbook recovery: " + scenario, async t => {
+    const directory = mkdtempSync(join(tmpdir(), "cyberbaca-autonomous-"));
+    const database = join(directory, "runtime.sqlite");
+    let store = new Store(database);
+    const lab = new Lab();
+    t.after(() => { store.close(); lab.close(); rmSync(directory, { recursive: true, force: true }); });
+    let configured = targets();
+    let now = Date.now();
+    const clock = () => now;
+    let monitored = 503;
+    let direct = 503;
+    let identity: ContainerIdentity = { id: "a".repeat(64), state: "running", startedAt: "2026-01-01T00:00:00Z" };
+    let restarts = 0;
+    const receipts = new Set<string>();
+    t.mock.method(globalThis, "fetch", async (url: URL) => new Response(null, {
+      status: url.pathname === "/dependency" ? 200 : url.pathname === "/direct" ? direct : monitored
+    }));
+    const broker: RemediationBroker = {
+      async inspect() { return identity; },
+      async restart(key, args) {
+        assert.deepEqual(args.container, identity);
+        restarts++;
+        receipts.add(key);
+        identity = { ...identity, startedAt: new Date(now).toISOString() };
+        monitored = direct = 200;
+        return true;
+      },
+      async receipt(key) { return receipts.has(key); }
+    };
+    const options = { clock, monitorTelemetryDir: directory, readMonitorTargets: async () => configured,
+      remediationBroker: broker, sampleMs: 100, sustainedMs: 300, timeoutMs: 1000 };
+    let runtime = new Runtime(store, lab, scripted, options);
+    async function poll(status: number, count = 3) {
+      monitored = status;
+      for (let step = 0; step < count; step++) {
+        now += monitorIntervalMs;
+        await pollMonitoredServices(store, configured, clock);
+      }
+    }
+    function telemetry() {
+      writeFileSync(join(directory, resource + ".json"), JSON.stringify({
+        container_name: selector.name, project: selector.project, service: selector.service,
+        state: "running", started_at: identity.startedAt, finished_at: "0001-01-01T00:00:00Z", observed_at: new Date(now).toISOString()
+      }));
+    }
+    async function drain() { for (let step = 0; step < 20 && await runtime.tick(); step++) { /* Process current work. */ } }
+    async function verify() { for (let step = 0; step < 14; step++) { await runtime.tick(); now += 100; } }
+    function latest() { return String(store.snapshot().incidents.at(-1)!.id); }
+    async function outage(directStatus = 503) {
+      direct = directStatus;
+      await poll(503);
+      telemetry();
+      return latest();
+    }
+    // First independent diagnosis and manually approved, verified recovery.
+    const source = await outage();
+    await drain();
+    const proof = await runtime.proposeServiceRestart(source);
+    runtime.setMutations(true);
+    runtime.approve(proof.id, "approved", "tester");
+    await drain();
+    await verify();
+    assert.equal(store.snapshot().incidents[0].state, "RESOLVED");
+    assert.equal(restarts, 1);
+    await poll(200, 1);
+    // Second independent diagnosis resolves spontaneously and discovers the diagnostic runbook.
+    const validation = await outage();
+    await drain();
+    direct = 200;
+    await poll(200);
+    const [book] = store.snapshot().service_runbooks;
+    assert.equal(book.source_incident_id, source);
+    assert.equal(book.validation_incident_id, validation);
+    assert.throws(() => authorizeRunbookRecovery(store, String(book.id), proof.id, configured[0], "tester", now), /approved/);
+    reviewRunbook(store, String(book.id), "approved", "tester", now);
+    assert.throws(() => authorizeRunbookRecovery(store, String(book.id), "missing", configured[0], "tester", now), /verified/);
+    if (scenario !== "diagnostic_only") {
+      const grant = authorizeRunbookRecovery(store, String(book.id), proof.id, configured[0], "tester", now);
+      assert.equal(grant.containerId, identity.id);
+      assert.equal(grant.proofActionId, proof.id);
+      // Persist the grant across a worker/store replacement.
+      store.close();
+      store = new Store(database);
+      runtime = new Runtime(store, lab, scripted, options);
+      assert.deepEqual(store.snapshot().service_runbooks[0].recovery_authorization, grant);
+    }
+    if (scenario === "disabled_mutations") runtime.setMutations(false);
+    if (scenario === "replaced_container") identity = { ...identity, id: "b".repeat(64) };
+    if (scenario === "changed_configuration") {
+      // Changing only declared dependencies does not invalidate a diagnostic runbook,
+      // but does invalidate the full recovery configuration fingerprint.
+      configured = parseMonitorConfig(JSON.stringify({ services: [{ ...config, dependsOn: ["svc-dependency"] },
+        { id: "svc-dependency", name: "Dependency", probe: { url: "http://fixture.test/dependency" } }] }));
+    }
+    if (scenario === "disabled_runbook") reviewRunbook(store, String(book.id), "disabled", "tester", now);
+    const recurrence = await outage(scenario === "mismatched_diagnosis" ? 200 : 503);
+    if (scenario === "revoked_before_dispatch") {
+      // Two read-only diagnostics, runbook conclusion, action creation and approval transition.
+      for (let count = 0; count < 8; count++) {
+        await runtime.tick();
+        if (store.snapshot().incidents.find(row => row.id === recurrence)?.state === "EXECUTING") break;
+      }
+      const action = store.snapshot().action_attempts.find(row => row.incident_id === recurrence)!;
+      assert.equal(action.dispatch_status, "awaiting_approval");
+      revokeRunbookRecovery(store, String(book.id), "tester", now);
+      authorizeRunbookRecovery(store, String(book.id), proof.id, configured[0], "tester", now);
+      assert.equal((await runtime.reviewAction(String(action.id))).approval.state, "revoked");
+      await drain();
+      assert.equal(store.snapshot().incidents.find(row => row.id === recurrence)?.state, "ESCALATED");
+      assert.equal(restarts, 1);
+      return;
+    }
+    if (scenario === "verified") {
+      for (let count = 0; count < 4; count++) await runtime.tick();
+      // The persisted continuation or approved action must survive worker replacement.
+      store.close();
+      store = new Store(database);
+      runtime = new Runtime(store, lab, scripted, options);
+    }
+    await drain();
+    await verify();
+    const records = store.snapshot();
+    const action = records.action_attempts.find(row => row.incident_id === recurrence);
+    if (scenario === "verified") {
+      assert.equal(restarts, 2);
+      assert.equal(action?.dispatch_status, "verified");
+      assert.equal(records.incidents.find(row => row.id === recurrence)?.state, "RESOLVED");
+      assert.equal(records.approvals.find(row => row.action_attempt_id === action?.id)?.approver, "tester");
+      assert.ok(records.audit_events.some(row => row.action_attempt_id === action?.id && row.type === "runbook_recovery_action"));
+      assert.ok(!records.budget_ledger.some(row => row.incident_id === recurrence && row.type === "model_calls"));
+    } else {
+      assert.equal(restarts, 1);
+      assert.equal(action, undefined);
+      assert.equal(records.incidents.find(row => row.id === recurrence)?.state, "INVESTIGATING");
+      if (scenario === "replaced_container") {
+        const newProof = await runtime.proposeServiceRestart(recurrence);
+        runtime.approve(newProof.id, "approved", "tester");
+        await drain();
+        await verify();
+        revokeRunbookRecovery(store, String(book.id), "tester", now);
+        const replacement = authorizeRunbookRecovery(store, String(book.id), newProof.id, configured[0], "tester", now);
+        assert.equal(replacement.containerId, identity.id);
+        assert.equal(replacement.proofActionId, newProof.id);
+        assert.equal(restarts, 2);
+      }
+    }
+  });
+}

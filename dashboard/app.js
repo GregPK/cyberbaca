@@ -355,6 +355,11 @@ function startDashboard() {
           for (const field of ["source_evidence", "validation_evidence"]) {
             if (Array.isArray(entry.record[field])) for (const id of entry.record[field]) links.push(["evidence", id]);
           }
+          links.push(["action_attempts", entry.record.recovery_authorization?.proofActionId]);
+        }
+        if (entry.table === "audit_events") {
+          links.push(["service_runbooks", entry.record.details?.runbook_id]);
+          links.push(["action_attempts", entry.record.details?.proof_action_id]);
         }
         const targets = new Map();
         for (const [table, id] of links) {

@@ -192,7 +192,7 @@ test("the monitor migration preserves fixture records in a v1 database", () => {
     try {
       assert.equal(store.snapshot().events[0].id, "old-event");
       assert.equal(monitorStatus(store, service.id).recent_samples.length, 0);
-      assert.equal(store.get<{ user_version: number }>("PRAGMA user_version")?.user_version, 5);
+      assert.equal(store.get<{ user_version: number }>("PRAGMA user_version")?.user_version, 6);
     } finally { store.close(); }
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });

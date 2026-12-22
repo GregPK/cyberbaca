@@ -4,7 +4,7 @@ Deploy the stack, configure monitored services, or run the evaluations. For a lo
 
 ## Deploy with Docker Compose or Dockge
 
-Put the checkout on your Docker host and run the following from the repository root. For Dockge, put the checkout in a `cyberbaca` directory under the configured stacks directory. On an existing installation, keep the current `.env` and follow the schema upgrade instructions below when migrating from version 3 or 4. Subsequent updates can use `docker compose up --build -d`.
+Put the checkout on your Docker host and run the following from the repository root. For Dockge, put the checkout in a `cyberbaca` directory under the configured stacks directory. On an existing installation, keep the current `.env` and follow the schema upgrade instructions below when migrating from an earlier schema. Subsequent updates can use `docker compose up --build -d`.
 
 ```sh
 (
@@ -31,7 +31,7 @@ docker compose exec -T worker node src/cli.ts snapshot > homelab-sre-records.jso
 
 ### Upgrade the runtime schema
 
-The current release upgrades the shared SQLite database to schema version 5, which supports runbooks using the expanded diagnostics. Build the new images, then stop all currently enabled database writers (worker, monitor, and alert receiver) before starting the new versions. Make an integrity-checked SQLite backup before the migration. Start the updated worker to apply the migration, then bring the other enabled services and dashboard back up.
+The current release upgrades the shared SQLite database to schema version 6, which adds recovery authorization to service runbooks. Build the new images, then stop all currently enabled database writers (worker, monitor, and alert receiver) before starting the new versions. Make an integrity-checked SQLite backup before the migration. Start the updated worker to apply the migration, then bring the other enabled services and dashboard back up.
 
 Verify the upgrade with `docker compose exec -T worker node src/cli.ts runbook list` and check that existing incidents remain visible in the dashboard.
 
@@ -152,7 +152,7 @@ npm run --silent sre -- runbook approve RUNBOOK_ID
 
 Use the same runtime database throughout. The candidate records its source evidence and the typed checks required for the diagnosis. Validation replays the plan against the second incident and stores its supporting evidence. Choose incidents from the current monitor configuration with recorded diagnoses. A resource can have one approved runbook at a time.
 
-On the next failed health-check incident, the worker executes the approved checks and validates the result. A match records the runbook ID and its evidence in the dashboard. If the observations or configuration differ, the normal investigator resumes with the checks already collected. Service resolution still requires three successful monitored HTTP checks. Runbooks perform read-only diagnostics.
+On the next failed health-check incident, the worker executes the approved checks and validates the result. A match records the runbook ID and its evidence in the dashboard. If the observations or configuration differ, the normal investigator resumes with the checks already collected. The diagnostic runbook can close through three successful monitored HTTP checks. Automatic restart execution requires a separate recovery authorization.
 
 ```sh
 npm run --silent sre -- runbook list
@@ -281,6 +281,29 @@ docker compose exec -T worker node src/cli.ts action approve ACTION_ID
 
 Review shows the bound container identity, evidence, current probes and dispatch blockers. The approval expires after five minutes. Approval and the mutation switch are rechecked before dispatch along with the container identity, configuration, evidence and resource lock. The hourly restart limit is two per resource. The broker also limits restarts per container ID and records the request before contacting Docker. If its result is uncertain, the runtime retains the quarantined lock for inspection and the broker will refuse another dispatch against that container ID while a receipt is pending.
 
-After a confirmed restart, the worker verifies that the same container has restarted and that the monitored and direct HTTP probes remain healthy for 30 seconds. Recovery that fails to hold within two minutes escalates. The action and verification records are visible in the dashboard. Use `action reject ACTION_ID` to deny the proposal or `mutations disable` to disable new dispatches. Recovery is operator-initiated at this stage.
+After a confirmed restart, the worker verifies that the same container has restarted and that the monitored and direct HTTP probes remain healthy for 30 seconds. Recovery that fails to hold within two minutes escalates. The action and verification records are visible in the dashboard. Use `action reject ACTION_ID` to deny the proposal or `mutations disable` to disable new dispatches.
+
+### Authorize recovery for a recurring incident pattern
+
+Use the ordinary runbook discovery and approval process for a container outage diagnosis. The eligible diagnoses are a stopped container or a running container whose direct endpoint failed. At least one manually approved restart from the source, validation or matching runbook incident must have completed independent recovery verification under the current configuration.
+
+Inspect the approved runbook and the verified action. Then authorize the recovery using their recorded IDs.
+
+```sh
+docker compose exec -T worker node src/cli.ts runbook show RUNBOOK_ID
+docker compose exec -T worker node src/cli.ts action review PROOF_ACTION_ID
+docker compose exec -T worker node src/cli.ts runbook authorize-recovery RUNBOOK_ID PROOF_ACTION_ID
+```
+
+The authorization records the approving operator, proof action, restart contract version, configuration fingerprint and proven Docker container ID. On a subsequent matching incident, the worker uses the runbook's current diagnostic evidence and checks both live probes again. It creates a new action and a time-limited approval bound to the exact current container ID and start time, citing the operator authorization. The global mutation switch, resource lock, existing action and hourly restart limits still apply. The normal dispatch and verification path records the outcome.
+
+A changed configuration or replacement container requires a fresh manually approved recovery and authorization. A failed precondition leaves the investigation available for the operator. Revocation or disabling the diagnostic runbook invalidates queued autonomous actions until dispatch commits. A restart already sent to Docker is reconciled and verified through the normal continuation.
+
+```sh
+docker compose exec -T worker node src/cli.ts runbook revoke-recovery RUNBOOK_ID
+docker compose exec -T worker node src/cli.ts mutations disable
+```
+
+The `runbook show` output and dashboard expose the current grant and proof action. Every automatic action has its own approval and execution journal.
 
 [Runtime and safety design](HOMELAB_SRE_SPEC.md) · [Disposable recovery drills](evaluation/dockge-recovery.md)

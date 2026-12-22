@@ -73,7 +73,7 @@ test("a reviewed runbook reuses a validated investigation with no model calls an
   store.run("PRAGMA user_version=4");
   store.close();
   store = new Store(path);
-  assert.equal(store.get<{ user_version: number }>("PRAGMA user_version")?.user_version, 5);
+  assert.equal(store.get<{ user_version: number }>("PRAGMA user_version")?.user_version, 6);
   assert.deepEqual(store.snapshot().service_runbooks, saved);
   runtime = new Runtime(store, lab, scripted, options);
 

@@ -18,7 +18,7 @@ export function readSnapshot(db: DatabaseSync) {
         Object.fromEntries(Object.entries(row).map(([field, value]) => [
           field, typeof value === "number" && timestampFields.has(field) ? new Date(value).toISOString() :
             typeof value === "string" && (field === "details" || table === "evidence" && field === "result" ||
-              table === "service_runbooks" && ["tools", "source_evidence", "validation_evidence"].includes(field)) ? JSON.parse(value) : value
+              table === "service_runbooks" && ["tools", "source_evidence", "validation_evidence", "recovery_authorization"].includes(field)) ? JSON.parse(value) : value
         ])))
     ]));
     db.exec("COMMIT");

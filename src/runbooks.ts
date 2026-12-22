@@ -36,6 +36,7 @@ export type ServiceRunbook = {
   reviewed_at: number | null;
   created_at: number;
   updated_at: number;
+  recovery_authorization: string | null;
 };
 
 function recordedDiagnosis(store: Store, incidentId: string) {
@@ -166,7 +167,7 @@ export function reviewRunbook(store: Store, id: string, status: "approved" | "di
     if (status === "approved" && store.get("SELECT id FROM service_runbooks WHERE resource_id=? AND status='approved'", book.resource_id)) {
       throw new Error("Disable the resource's existing approved runbook first");
     }
-    store.run("UPDATE service_runbooks SET status=?,reviewer=?,reviewed_at=?,updated_at=? WHERE id=?", status, reviewer, now, now, id);
+    store.run("UPDATE service_runbooks SET status=?,reviewer=?,reviewed_at=?,updated_at=?,recovery_authorization=NULL WHERE id=?", status, reviewer, now, now, id);
     store.audit(now, book.source_incident_id, "runbook_" + status, "Operator " + status + " runbook", null, { runbook_id: id });
     return getRunbook(store, id);
   });

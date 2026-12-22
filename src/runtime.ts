@@ -16,6 +16,8 @@ import { restartContract, restartDigest } from "./remediation.ts";
 import type { RemediationBroker, RestartArguments } from "./remediation.ts";
 import { currentFailure, diagnosticFingerprint, readRestartArguments, recoveredService, restartEvidence, serviceActionProbes } from "./service-remediation.ts";
 import type { ServiceActionProbes } from "./service-remediation.ts";
+import { actionRecovery, matchedRecovery, recoveryApprovalValid, recoveryAuthorization, recoveryMatches } from "./runbook-recovery.ts";
+import type { AuthorizedRecovery } from "./runbook-recovery.ts";
 
 const contract = Object.freeze({ name: "restart_database", version: 1, target: "svc-db" });
 const digest = createHash("sha256").update(JSON.stringify({ target: contract.target })).digest("hex");
@@ -152,7 +154,8 @@ export class Runtime {
           ...(action.contract === restartContract && { arguments: readRestartArguments(this.store, action) })
         },
         reviewed_at: new Date(now).toISOString(),
-        approval: { state: policy.approval, expires_at: approval ? new Date(approval.expires_at).toISOString() : null },
+        approval: { state: policy.approval, expires_at: approval ? new Date(approval.expires_at).toISOString() : null,
+          ...(actionRecovery(this.store, action.id) && { authorization: actionRecovery(this.store, action.id) }) },
         dispatch_eligible: blockers.length === 0,
         blockers,
         probes,
@@ -188,6 +191,7 @@ export class Runtime {
     switch (job.continuation) {
       case "investigate": await this.investigate(job); break;
       case "inspect_http_service": await this.investigateService(job); break;
+      case "runbook_recovery": await this.executeRunbookRecovery(job); break;
       case "inspect_disk_pressure": await this.investigateDisk(job); break;
       case "approval": this.checkApproval(job); break;
       case "dispatch": await this.dispatch(job); break;
@@ -441,10 +445,13 @@ export class Runtime {
       if (!match) return mismatch("Current observations do not support the runbook diagnosis");
       this.store.saveHypothesis(id, match.proposal.claim, "supported", now, [[proxy.id, "context"], ...match.proposal.links]);
       this.store.audit(now, id, "service_runbook_matched", "Runbook matched current diagnostic evidence", null, { runbook_id: book.id });
+      const grant = recoveryAuthorization(book);
       this.store.audit(now, id, "service_diagnosed", "Recorded validated runbook conclusion", null,
         { cause: book.cause, evidence: match.evidence, runbook_id: book.id,
+          ...(grant && { recovery_authorization_id: grant.id }),
           ...(dependencies.length ? { dependency_evidence: dependencies.map(entry => entry.id) } : {}) });
-      this.complete(job);
+      if (grant) this.schedule(job, "runbook_recovery", now);
+      else this.complete(job);
       return { handled: true } as const;
     });
     if (!step) return true;
@@ -692,7 +699,32 @@ export class Runtime {
     });
   }
 
-  private propose(job: Job, now: number, args?: RestartArguments) {
+  private async executeRunbookRecovery(job: Job) {
+    const incident = this.incident(job.incident_id);
+    const probes = await this.serviceProbes(incident.resource_id);
+    this.owned(job, now => {
+      const recovery = matchedRecovery(this.store, incident.id);
+      const args: RestartArguments | undefined = probes?.container ?
+        { resource: incident.resource_id, fingerprint: probes.fingerprint, container: probes.container } : undefined;
+      const enabled = this.store.get<{ value: string }>("SELECT value FROM settings WHERE key='mutations_enabled'")?.value === "true";
+      const blockers = [];
+      if (!recovery) blockers.push("Runbook recovery authorization is missing or revoked");
+      if (!args || !recoveryMatches(args, recovery)) blockers.push("Authorized container identity or configuration does not match");
+      if (!currentFailure(probes, args)) blockers.push("Current monitored and direct probes do not confirm the outage");
+      if (!enabled) blockers.push("Recovery actions are disabled");
+      if (!probes || !this.serviceRestartEvidence(incident.id, probes, now).length) blockers.push("Fresh supported container outage evidence is unavailable");
+      if (this.latestAction(incident.id)) blockers.push("An action already exists for the incident");
+      if (blockers.length || !recovery || !args) {
+        this.store.audit(now, incident.id, "runbook_recovery_skipped", "Autonomous recovery was skipped", null, { blockers });
+        this.store.run("UPDATE jobs SET continuation='inspect_http_service' WHERE id=?", job.id);
+        this.complete(job);
+        return;
+      }
+      this.propose(job, now, args, recovery);
+    });
+  }
+
+  private propose(job: Job, now: number, args?: RestartArguments, recovery?: AuthorizedRecovery) {
     if (!this.spend(job.incident_id, "action_attempts", 1, now)) {
       this.finish(job, now, "ESCALATED", "Action budget exhausted");
       return;
@@ -705,10 +737,13 @@ export class Runtime {
     if (args) this.store.audit(now, job.incident_id, "restart_arguments", "Bound restart target and configuration", id, args);
     const action = this.actionById(id)!;
     const deadline = now + this.approvalMs;
-    this.store.run("INSERT INTO approvals VALUES (?, ?, ?, NULL, 'pending', ?, ?, NULL)", randomUUID(), id, approvalBinding(action), deadline, now);
-    this.store.audit(now, job.incident_id, "action_proposed", "Restart awaits approval", id);
+    this.store.run("INSERT INTO approvals VALUES (?, ?, ?, ?, ?, ?, ?, ?)", randomUUID(), id, approvalBinding(action),
+      recovery?.authorization.operator ?? null, recovery ? "approved" : "pending", deadline, now, recovery ? now : null);
+    if (recovery) this.store.audit(now, job.incident_id, "runbook_recovery_action", "Restart authorized by reviewed recovery runbook", id,
+      { runbook_id: recovery.runbookId, authorization_id: recovery.authorization.id, proof_action_id: recovery.authorization.proofActionId });
+    this.store.audit(now, job.incident_id, "action_proposed", recovery ? "Restart covered by runbook authorization" : "Restart awaits approval", id);
     this.transition(job.incident_id, "WAITING_APPROVAL", null, now);
-    this.schedule(job, "approval", deadline);
+    this.schedule(job, "approval", recovery ? now : deadline);
     return action;
   }
 
@@ -725,6 +760,7 @@ export class Runtime {
       "SELECT * FROM approvals WHERE action_attempt_id=?", action.id);
     if (!row || row.action_binding !== approvalBinding(action)) return "stale";
     if (row.expires_at <= now) return "expired";
+    if (!recoveryApprovalValid(this.store, action)) return "revoked";
     return row.decision;
   }
 
