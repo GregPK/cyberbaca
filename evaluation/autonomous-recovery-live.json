@@ -16,7 +16,8 @@
       "authorization_id": null,
       "proof_action_id": null,
       "verification_samples": 32,
-      "dispatch_to_resolution_ms": 32039
+      "dispatch_to_resolution_ms": 32039,
+      "successful_verification_samples": 31
     },
     {
       "case": "independent_spontaneous_recovery",
@@ -31,7 +32,8 @@
       "authorization_id": null,
       "proof_action_id": null,
       "verification_samples": 0,
-      "dispatch_to_resolution_ms": null
+      "dispatch_to_resolution_ms": null,
+      "successful_verification_samples": 0
     },
     {
       "case": "authorized_recurrence",
@@ -46,7 +48,8 @@
       "authorization_id": "7eed7d9d-e8ea-4570-baf7-d806741723bd",
       "proof_action_id": "6a51d0d2-59ab-41fd-9c72-de9fbc8a0111",
       "verification_samples": 32,
-      "dispatch_to_resolution_ms": 31881
+      "dispatch_to_resolution_ms": 31881,
+      "successful_verification_samples": 31
     }
   ],
   "verified_restarts": 2,
