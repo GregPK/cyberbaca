@@ -1,0 +1,54 @@
+{
+  "mode": "live",
+  "environment": "isolated Docker host drill",
+  "runbook_id": "0281bc98-e31c-487e-8fd2-4f5fbb3e47b3",
+  "results": [
+    {
+      "case": "manual_recovery",
+      "incident_id": "1c4d3415-f107-4c01-a39f-a457b2e2eeac",
+      "state": "RESOLVED",
+      "cause": "running_upstream_failed",
+      "diagnostic_calls": 2,
+      "model_calls": 0,
+      "action_id": "6a51d0d2-59ab-41fd-9c72-de9fbc8a0111",
+      "action_status": "verified",
+      "approval": "approved",
+      "authorization_id": null,
+      "proof_action_id": null,
+      "verification_samples": 32,
+      "dispatch_to_resolution_ms": 32039
+    },
+    {
+      "case": "independent_spontaneous_recovery",
+      "incident_id": "dc929750-78ef-484f-8ece-7e54ffb797ad",
+      "state": "RESOLVED",
+      "cause": "running_upstream_failed",
+      "diagnostic_calls": 2,
+      "model_calls": 0,
+      "action_id": null,
+      "action_status": null,
+      "approval": null,
+      "authorization_id": null,
+      "proof_action_id": null,
+      "verification_samples": 0,
+      "dispatch_to_resolution_ms": null
+    },
+    {
+      "case": "authorized_recurrence",
+      "incident_id": "e74267be-ca1b-4b0b-8987-02ca5dde291e",
+      "state": "RESOLVED",
+      "cause": "running_upstream_failed",
+      "diagnostic_calls": 2,
+      "model_calls": 0,
+      "action_id": "e5bb56c5-912b-46c7-b340-e853c3fa12c0",
+      "action_status": "verified",
+      "approval": "approved",
+      "authorization_id": "7eed7d9d-e8ea-4570-baf7-d806741723bd",
+      "proof_action_id": "6a51d0d2-59ab-41fd-9c72-de9fbc8a0111",
+      "verification_samples": 32,
+      "dispatch_to_resolution_ms": 31881
+    }
+  ],
+  "verified_restarts": 2,
+  "authorization_revoked": true
+}
