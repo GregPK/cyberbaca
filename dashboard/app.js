@@ -255,9 +255,14 @@ function investigationSummary(index, entry) {
   const opened = new Date(incident.opened_at ?? "").getTime();
   const diagnosed = new Date(diagnosis?.timestamp ?? hypothesis?.record.updated_at ?? "").getTime();
   const elapsed = diagnosed - opened;
+  const restart = related("action_attempts").find(row => row.record.contract === "restart_container");
+  const recoveryMs = new Date(incident.updated_at ?? "").getTime() - opened;
+  const recoveryElapsed = restart?.record.dispatch_status === "verified" && incident.state === "RESOLVED" &&
+    Number.isFinite(recoveryMs) && recoveryMs >= 0 ? (recoveryMs / 1000).toFixed(2) + " s" : null;
   const attempts = related("budget_ledger").find(row => row.record.type === "model_calls")?.record.used;
   return {
-    investigator, conclusion, citations, checks, dependencies: [...dependencies.values()], recoveryBlockers,
+    investigator, conclusion, citations, checks, dependencies: [...dependencies.values()], recoveryBlockers, recoveryElapsed,
+    restart, automatic: audit.some(row => row.type === "runbook_recovery_action"),
     fallback: fallback?.title, incomplete: incomplete?.title, runbookMismatch: runbookMismatch?.title,
     runbook: validId(runbookId) ? index.byKey.get(recordKey("service_runbooks", runbookId)) : null,
     elapsed: Number.isFinite(elapsed) && elapsed >= 0 ? (elapsed / 1000).toFixed(2) + " s" : null,

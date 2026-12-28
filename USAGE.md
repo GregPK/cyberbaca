@@ -310,4 +310,17 @@ docker compose exec -T worker node src/cli.ts mutations disable
 
 The `runbook show` output and dashboard expose the current grant and proof action. Every automatic action has its own approval and execution journal.
 
+### Measure container recovery
+
+Use the live database or an exported dashboard snapshot. Omit the resource ID to include all monitored services.
+
+```sh
+docker compose exec -T worker node src/cli.ts recovery report
+npm run --silent sre -- recovery report svc-app-one --snapshot homelab-sre-records.json
+```
+
+The report includes incidents with a container restart action or a blocked automatic restart. It counts verified recoveries, failed dispatches or verification, uncertain outcomes, blocked attempts and escalations. A blocked attempt can precede a manual restart on the same incident. The report counts each blocked incident once and includes its recorded reasons.
+
+Time to recovery runs from incident opening through verified resolution. The mean includes only verified recoveries with timestamps. The incident view shows the restart mode, outcome and recovery time. [Repeated failure trial](evaluation/recovery-limits.md)
+
 [Runtime and safety design](HOMELAB_SRE_SPEC.md) · [Disposable recovery drills](evaluation/dockge-recovery.md)

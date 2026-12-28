@@ -19,6 +19,7 @@ import { Runtime } from "./runtime.ts";
 import { Store } from "./store.ts";
 import { discoverExistingRunbooks, getRunbook, proposeRunbook, reviewRunbook, validateRunbook } from "./runbooks.ts";
 import { authorizeRunbookRecovery, revokeRunbookRecovery } from "./runbook-recovery.ts";
+import { recoveryReport } from "./recovery-report.ts";
 import type { ServiceReasoner } from "./service-investigation.ts";
 
 const help = `Usage: npm run --silent sre -- <command> [options]
@@ -31,6 +32,7 @@ const help = `Usage: npm run --silent sre -- <command> [options]
   incident trigger [--resource svc-app|svc-db] [--source manual] [--event-id ID] [--type unhealthy|unavailable]
   incident list | show ID | cancel ID
   action propose INCIDENT_ID | review ID | approve ID | reject ID
+  recovery report [RESOURCE_ID] [--snapshot FILE]
   mutations enable | disable
   runbook propose INCIDENT_ID | validate RUNBOOK_ID VALIDATION_INCIDENT_ID
   runbook discover | list | show RUNBOOK_ID | approve RUNBOOK_ID | disable RUNBOOK_ID
@@ -168,6 +170,10 @@ async function main() {
     }
     return;
   }
+  if (command === "recovery" && subcommand === "report" && values.snapshot) {
+    print(recoveryReport(JSON.parse(await readFile(values.snapshot, "utf8")), id));
+    return;
+  }
   const database = resolve(values.db ?? process.env.SRE_DB ?? ".sre/runtime.sqlite");
   mkdirSync(dirname(database), { mode: 0o700, recursive: true });
   process.umask(0o077);
@@ -176,6 +182,10 @@ async function main() {
   const store = new Store(database);
   try {
     chmodSync(database, 0o600);
+    if (command === "recovery" && subcommand === "report") {
+      print(recoveryReport(store.snapshot(), id));
+      return;
+    }
     if (command === "runbook") {
       if (subcommand === "list") print(store.snapshot().service_runbooks);
       else if (subcommand === "discover") print(discoverExistingRunbooks(store));

@@ -15,6 +15,21 @@ test("the incident view explains why the automatic restart was blocked", () => {
   assert.equal(summary.recoveryBlockers.join(", "), "Operator review required, Hourly budget exhausted");
 });
 
+test("the dashboard times verified recovery from detection and excludes failed restarts", () => {
+  const summaries = runInNewContext(script + `\nconst index = buildIndex(normalize(snapshot));
+    index.tables.incidents.map(entry => investigationSummary(index, entry))`, { snapshot: {
+    incidents: ["RESOLVED", "ESCALATED"].map(state => ({ id: state, state, opened_at: "2026-12-28T09:00:00Z",
+      updated_at: "2026-12-28T09:00:34Z" })),
+    action_attempts: ["RESOLVED", "ESCALATED"].map(incident_id => ({ id: "action-" + incident_id, incident_id,
+      contract: "restart_container", dispatch_status: incident_id === "RESOLVED" ? "verified" : "failed" })),
+    audit_events: [{ id: "grant", incident_id: "ESCALATED", type: "runbook_recovery_action" }]
+  } });
+  assert.equal(summaries[0].recoveryElapsed, "34.00 s");
+  assert.equal(summaries[0].automatic, false);
+  assert.equal(summaries[1].recoveryElapsed, null);
+  assert.equal(summaries[1].automatic, true);
+});
+
 test("the dashboard displays the latest dependency check and opens a recorded related incident", () => {
   const summary = runInNewContext(script + `\nconst index = buildIndex(normalize(snapshot));
     investigationSummary(index, index.byKey.get(recordKey("incidents", "client")))`, { snapshot: {

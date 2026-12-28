@@ -12,6 +12,7 @@ import { Runtime } from "../src/runtime.ts";
 import { Store } from "../src/store.ts";
 import { reviewRunbook } from "../src/runbooks.ts";
 import { authorizeRunbookRecovery, revokeRunbookRecovery } from "../src/runbook-recovery.ts";
+import { recoveryReport } from "../src/recovery-report.ts";
 
 const resource = "svc-autonomous";
 const selector = { name: "autonomous-fixture", project: "recovery", service: "app" };
@@ -147,6 +148,9 @@ for (const scenario of ["verified", "diagnostic_only", "revoked_before_dispatch"
       authorizeRunbookRecovery(store, String(book.id), proof.id, configured[0], "tester", now);
       assert.equal((await runtime.reviewAction(String(action.id))).approval.state, "revoked");
       await drain();
+      const report = recoveryReport(store.snapshot());
+      assert.equal(report.blocked_attempts, 1);
+      assert.equal(report.failed_attempts, 0);
       assert.equal(store.snapshot().incidents.find(row => row.id === recurrence)?.state, "ESCALATED");
       assert.equal(restarts, 1);
       return;
@@ -175,6 +179,18 @@ for (const scenario of ["verified", "diagnostic_only", "revoked_before_dispatch"
       const skipped = records.audit_events.find(row => row.incident_id === next && row.type === "runbook_recovery_skipped");
       assert.match(skipped?.details.blockers.join(" "), scenario === "failed_recovery" ? /Operator review/ :
         scenario === "cooldown" ? /cooldown/ : /budget exhausted/);
+      const report = recoveryReport(records, resource);
+      assert.equal(report.verified_recoveries, scenario === "failed_recovery" ? 1 : 2);
+      assert.equal(report.failed_attempts, scenario === "failed_recovery" ? 1 : 0);
+      assert.equal(report.escalations, report.failed_attempts);
+      assert.equal(report.blocked_attempts, 1);
+      assert.equal(report.incidents.length, 3);
+      assert.equal(report.incidents[0].mode, "manual");
+      assert.equal(report.incidents[1].mode, "automatic");
+      assert.equal(report.incidents[2].status, "blocked");
+      assert.equal(report.incidents[2].detection_to_recovery_ms, null);
+      assert.equal(report.mean_detection_to_recovery_ms, 300);
+      assert.equal(recoveryReport(records, "svc-other").mean_detection_to_recovery_ms, null);
       assert.equal((await runtime.proposeServiceRestart(next)).dispatch_status, "awaiting_approval");
       return;
     }
