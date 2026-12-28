@@ -16,7 +16,7 @@ import { restartContract, restartDigest } from "./remediation.ts";
 import type { RemediationBroker, RestartArguments } from "./remediation.ts";
 import { currentFailure, diagnosticFingerprint, readRestartArguments, recoveredService, restartEvidence, serviceActionProbes } from "./service-remediation.ts";
 import type { ServiceActionProbes } from "./service-remediation.ts";
-import { actionRecovery, matchedRecovery, recoveryApprovalValid, recoveryAuthorization, recoveryMatches } from "./runbook-recovery.ts";
+import { actionRecovery, matchedRecovery, recoveryApprovalValid, recoveryAuthorization, recoveryLimitBlockers, recoveryMatches } from "./runbook-recovery.ts";
 import type { AuthorizedRecovery } from "./runbook-recovery.ts";
 
 const contract = Object.freeze({ name: "restart_database", version: 1, target: "svc-db" });
@@ -714,8 +714,10 @@ export class Runtime {
       if (!enabled) blockers.push("Recovery actions are disabled");
       if (!probes || !this.serviceRestartEvidence(incident.id, probes, now).length) blockers.push("Fresh supported container outage evidence is unavailable");
       if (this.latestAction(incident.id)) blockers.push("An action already exists for the incident");
+      if (recovery) blockers.push(...recoveryLimitBlockers(this.store, recovery, now));
       if (blockers.length || !recovery || !args) {
-        this.store.audit(now, incident.id, "runbook_recovery_skipped", "Autonomous recovery was skipped", null, { blockers });
+        this.store.audit(now, incident.id, "runbook_recovery_skipped", "Autonomous recovery was skipped", null,
+          { runbook_id: recovery?.runbookId, blockers });
         this.store.run("UPDATE jobs SET continuation='inspect_http_service' WHERE id=?", job.id);
         this.complete(job);
         return;
@@ -812,8 +814,10 @@ export class Runtime {
       SELECT DISTINCT e.id,e.title,e.source,e.observed_at,e.result FROM evidence e JOIN hypothesis_evidence he ON he.evidence_id=e.id
       JOIN hypotheses h ON h.id=he.hypothesis_id WHERE h.incident_id=? AND h.claim='dependency_down'
       AND h.status='supported' ORDER BY e.observed_at,e.id`, action.incident_id);
+    const recovery = service && actionRecovery(this.store, action.id) && matchedRecovery(this.store, action.incident_id);
     return {
       service, validContract, enabled, restarts, evidence, approval: this.approvalState(action, now),
+      recoveryBlockers: recovery ? recoveryLimitBlockers(this.store, recovery, now) : [],
       evidenceFresh: service ? evidence.length > 0 : evidence.some(row => row.source === "database" && row.observed_at >= now - evidenceLifetime),
       failedProbes: service ? currentFailure(serviceProbes, args) : fixtureProbes?.database === false && fixtureProbes.service === false && fixtureProbes.originalProbe === false,
       probesAvailable: probes !== null
@@ -829,6 +833,7 @@ export class Runtime {
     if (!policy.failedProbes) blockers.push(policy.probesAvailable ?
       (policy.service ? "Current container identity and probes do not confirm the planned outage" : "Current probes do not confirm the database outage") : "Current probes are unavailable");
     if (policy.restarts >= hourlyRestartLimit) blockers.push("Hourly restart limit reached");
+    blockers.push(...policy.recoveryBlockers);
     return blockers;
   }
 
@@ -846,7 +851,11 @@ export class Runtime {
     const precondition = await this.dispatchProbes(action);
     const recorded = this.owned(job, now => {
       const current = this.actionById(action.id)!;
-      if (this.dispatchBlockers(this.dispatchPolicy(current, now, precondition)).length) {
+      const blockers = this.dispatchBlockers(this.dispatchPolicy(current, now, precondition));
+      if (blockers.length) {
+        if (actionRecovery(this.store, current.id)) {
+          this.store.audit(now, job.incident_id, "runbook_recovery_skipped", "Autonomous dispatch was blocked", current.id, { blockers });
+        }
         this.failAction(job, current, now, "Dispatch blocked by policy, approval, budget, or current telemetry");
         return false;
       }

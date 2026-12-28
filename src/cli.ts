@@ -35,6 +35,7 @@ const help = `Usage: npm run --silent sre -- <command> [options]
   runbook propose INCIDENT_ID | validate RUNBOOK_ID VALIDATION_INCIDENT_ID
   runbook discover | list | show RUNBOOK_ID | approve RUNBOOK_ID | disable RUNBOOK_ID
   runbook authorize-recovery RUNBOOK_ID PROOF_ACTION_ID | revoke-recovery RUNBOOK_ID
+      [--cooldown-seconds 300] [--max-attempts 1]
   snapshot
   auth login | logout
   eval [--model scripted|pi] [--scenario NAME] [--variant all|baseline|structured|enhanced]
@@ -81,6 +82,7 @@ async function main() {
       type: { type: "string", default: "unhealthy" }, help: { type: "boolean", short: "h" },
       variant: { type: "string", default: "all" }, scenario: { type: "string" },
       interruption: { type: "string", default: "none" }, snapshot: { type: "string" },
+      "cooldown-seconds": { type: "string" }, "max-attempts": { type: "string" },
       incident: { type: "string" }, shadow: { type: "boolean" }, trials: { type: "string" },
       path: { type: "string" }, threshold: { type: "string", default: "90" }
     },
@@ -187,7 +189,9 @@ async function main() {
         const path = resolve(process.env.SRE_MONITOR_CONFIG ?? "config/monitors.json");
         const target = parseMonitorConfig(await readFile(path, "utf8")).find(row => row.id === book.resource_id);
         if (!target) throw new Error("Runbook resource is not configured");
-        print(authorizeRunbookRecovery(store, id, positionals[3], target, userInfo().username));
+        print(authorizeRunbookRecovery(store, id, positionals[3], target, userInfo().username, Date.now(), {
+          cooldownSeconds: Number(values["cooldown-seconds"] ?? 300), maxAttempts: Number(values["max-attempts"] ?? 1)
+        }));
       } else if (subcommand === "revoke-recovery" && id) print(revokeRunbookRecovery(store, id, userInfo().username));
       else if (id && (subcommand === "approve" || subcommand === "disable")) {
         print(reviewRunbook(store, id, subcommand === "approve" ? "approved" : "disabled", userInfo().username));

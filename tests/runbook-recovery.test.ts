@@ -20,7 +20,7 @@ const config = { id: resource, name: "Recovery fixture", probe: { url: "http://f
 const targets = () => parseMonitorConfig(JSON.stringify({ services: [config] }));
 
 for (const scenario of ["verified", "diagnostic_only", "revoked_before_dispatch", "replaced_container", "changed_configuration",
-  "disabled_mutations", "mismatched_diagnosis", "disabled_runbook"] as const) {
+  "disabled_mutations", "mismatched_diagnosis", "disabled_runbook", "failed_recovery", "cooldown", "budget"] as const) {
   test("autonomous runbook recovery: " + scenario, async t => {
     const directory = mkdtempSync(join(tmpdir(), "cyberbaca-autonomous-"));
     const database = join(directory, "runtime.sqlite");
@@ -45,7 +45,7 @@ for (const scenario of ["verified", "diagnostic_only", "revoked_before_dispatch"
         restarts++;
         receipts.add(key);
         identity = { ...identity, startedAt: new Date(now).toISOString() };
-        monitored = direct = 200;
+        if (scenario !== "failed_recovery" || restarts === 1) monitored = direct = 200;
         return true;
       },
       async receipt(key) { return receipts.has(key); }
@@ -98,7 +98,10 @@ for (const scenario of ["verified", "diagnostic_only", "revoked_before_dispatch"
     reviewRunbook(store, String(book.id), "approved", "tester", now);
     assert.throws(() => authorizeRunbookRecovery(store, String(book.id), "missing", configured[0], "tester", now), /verified/);
     if (scenario !== "diagnostic_only") {
-      const grant = authorizeRunbookRecovery(store, String(book.id), proof.id, configured[0], "tester", now);
+      assert.throws(() => authorizeRunbookRecovery(store, String(book.id), proof.id, configured[0], "tester", now,
+        { cooldownSeconds: -1, maxAttempts: 3 }), /Cooldown/);
+      const grant = authorizeRunbookRecovery(store, String(book.id), proof.id, configured[0], "tester", now,
+        scenario === "cooldown" ? { cooldownSeconds: 600, maxAttempts: 2 } : undefined);
       assert.equal(grant.containerId, identity.id);
       assert.equal(grant.proofActionId, proof.id);
       // Persist the grant across a worker/store replacement.
@@ -131,6 +134,33 @@ for (const scenario of ["verified", "diagnostic_only", "revoked_before_dispatch"
       await drain();
       assert.equal(store.snapshot().incidents.find(row => row.id === recurrence)?.state, "ESCALATED");
       assert.equal(restarts, 1);
+      return;
+    }
+    if (scenario === "failed_recovery" || scenario === "cooldown" || scenario === "budget") {
+      await drain();
+      await verify();
+      assert.equal(restarts, 2);
+      if (scenario === "failed_recovery") {
+        assert.equal(store.snapshot().incidents.at(-1)?.state, "ESCALATED");
+        now += 3600000;
+        revokeRunbookRecovery(store, String(book.id), "tester", now);
+        authorizeRunbookRecovery(store, String(book.id), proof.id, configured[0], "tester", now);
+      } else {
+        await poll(200, 1);
+        if (scenario === "budget") now += 300000;
+      }
+      store.close();
+      store = new Store(database);
+      runtime = new Runtime(store, lab, scripted, options);
+      const next = await outage();
+      await drain();
+      const records = store.snapshot();
+      assert.equal(restarts, 2);
+      assert.equal(records.action_attempts.length, 2);
+      const skipped = records.audit_events.find(row => row.incident_id === next && row.type === "runbook_recovery_skipped");
+      assert.match(skipped?.details.blockers.join(" "), scenario === "failed_recovery" ? /Operator review/ :
+        scenario === "cooldown" ? /cooldown/ : /budget exhausted/);
+      assert.equal((await runtime.proposeServiceRestart(next)).dispatch_status, "awaiting_approval");
       return;
     }
     if (scenario === "verified") {

@@ -16,7 +16,16 @@ export type RecoveryAuthorization = {
   proofActionId: string;
   operator: string;
   authorizedAt: string;
+  limits?: RecoveryLimits;
 };
+
+type RecoveryLimits = { cooldownSeconds: number; maxAttempts: number };
+const defaultLimits = { cooldownSeconds: 300, maxAttempts: 1 };
+
+function validLimits(limits: RecoveryLimits) {
+  return Number.isInteger(limits.cooldownSeconds) && limits.cooldownSeconds >= 0 && limits.cooldownSeconds <= 86400 &&
+    Number.isInteger(limits.maxAttempts) && limits.maxAttempts >= 1 && limits.maxAttempts <= 2;
+}
 
 export type AuthorizedRecovery = { runbookId: string; resource: string; authorization: RecoveryAuthorization };
 
@@ -26,12 +35,13 @@ export function recoveryAuthorization(book: ServiceRunbook): RecoveryAuthorizati
   if (grant?.contract === restartContract && grant.version === 1 && typeof grant.id === "string" &&
       typeof grant.operator === "string" && /^[\w.@-]{1,80}$/.test(grant.operator) &&
       /^[a-f0-9]{64}$/.test(grant.fingerprint) && /^[a-f0-9]{64}$/.test(grant.containerId) &&
-      typeof grant.proofActionId === "string") return grant;
+      typeof grant.proofActionId === "string" && (grant.limits === undefined || grant.limits && validLimits(grant.limits))) return grant;
 }
 
 export function authorizeRunbookRecovery(store: Store, id: string, proofActionId: string, target: MonitorTarget,
-  operator: string, now = Date.now()) {
+  operator: string, now = Date.now(), limits = defaultLimits) {
   if (!/^[\w.@-]{1,80}$/.test(operator)) throw new Error("Invalid operator");
+  if (!validLimits(limits)) throw new Error("Cooldown must be 0–86400 seconds and hourly attempts must be 1 or 2");
   return store.transaction(() => {
     const book = getRunbook(store, id);
     if (book.status !== "approved" || !["container_stopped", "running_upstream_failed"].includes(book.cause)) {
@@ -57,12 +67,36 @@ export function authorizeRunbookRecovery(store: Store, id: string, proofActionId
       throw new Error("Choose a verified manually approved restart from a source, validation or matching runbook incident with the current configuration");
     }
     const grant: RecoveryAuthorization = { id: randomUUID(), contract: restartContract, version: 1,
-      fingerprint: args.fingerprint, containerId: args.container.id, proofActionId, operator, authorizedAt: new Date(now).toISOString() };
+      fingerprint: args.fingerprint, containerId: args.container.id, proofActionId, operator, authorizedAt: new Date(now).toISOString(), limits };
     store.run("UPDATE service_runbooks SET recovery_authorization=?,updated_at=? WHERE id=?", JSON.stringify(grant), now, id);
     store.audit(now, book.source_incident_id, "runbook_recovery_authorized", "Operator authorized autonomous recovery", null,
       { runbook_id: id, authorization: grant });
     return grant;
   });
+}
+
+// Count committed dispatches across incidents and grants. Reissuing a grant
+// cannot reset the hourly budget or clear a failure with an older proof.
+export function recoveryLimitBlockers(store: Store, recovery: AuthorizedRecovery, now: number) {
+  const { limits = defaultLimits, proofActionId } = recovery.authorization;
+  const attempts = store.all<{ dispatched_at: number; dispatch_status: string; updated_at: number }>(`
+    SELECT a.dispatched_at,a.dispatch_status,a.updated_at FROM action_attempts a
+    JOIN audit_events e ON e.action_attempt_id=a.id AND e.type='runbook_recovery_action'
+    WHERE a.dispatched_at IS NOT NULL AND json_extract(e.details,'$.runbook_id')=?
+    ORDER BY a.dispatched_at DESC`, recovery.runbookId);
+  const latest = attempts[0];
+  if (!latest) return [];
+  const proof = store.get<{ updated_at: number }>("SELECT updated_at FROM action_attempts WHERE id=? AND dispatch_status='verified'", proofActionId);
+  const blockers = [];
+  if (latest.dispatch_status !== "verified" && (!proof || proof.updated_at <= latest.updated_at)) {
+    blockers.push("Previous automatic restart did not verify recovery. Operator review and a new verified manual restart are required");
+  }
+  const next = latest.dispatched_at + limits.cooldownSeconds * 1000;
+  if (now < next) blockers.push("Runbook cooldown until " + new Date(next).toISOString());
+  if (attempts.filter(row => row.dispatched_at > now - 3600000).length >= limits.maxAttempts) {
+    blockers.push("Runbook hourly automatic restart budget exhausted");
+  }
+  return blockers;
 }
 
 export function revokeRunbookRecovery(store: Store, id: string, operator: string, now = Date.now()) {
