@@ -109,6 +109,10 @@
                 <template v-if="investigation.modelAttempts !== null"><dt>Model attempts</dt><dd>{{ investigation.modelAttempts }}</dd></template>
                 <template v-if="investigation.fallback"><dt>Fallback reason</dt><dd>{{ investigation.fallback }}</dd></template>
                 <template v-if="investigation.runbookMismatch"><dt>Runbook mismatch</dt><dd>{{ investigation.runbookMismatch }}</dd></template>
+                <template v-if="investigation.recoveryBlockers.length">
+                  <dt>Automatic restart blocked</dt>
+                  <dd><div v-for="reason in investigation.recoveryBlockers" :key="reason">{{ reason }}</div></dd>
+                </template>
                 <template v-if="investigation.incomplete"><dt>Investigation status</dt><dd>{{ investigation.incomplete }}</dd></template>
               </dl>
               <h4 v-if="investigation.checks.length">Checks</h4>

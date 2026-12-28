@@ -297,6 +297,10 @@ docker compose exec -T worker node src/cli.ts runbook authorize-recovery RUNBOOK
 
 The authorization records the approving operator, proof action, restart contract version, configuration fingerprint and proven Docker container ID. On a subsequent matching incident, the worker uses the runbook's current diagnostic evidence and checks both live probes again. It creates a new action and a time-limited approval bound to the exact current container ID and start time, citing the operator authorization. The global mutation switch, resource lock, existing action and hourly restart limits still apply. The normal dispatch and verification path records the outcome.
 
+Each runbook defaults to one automatic dispatch per rolling hour and a five-minute cooldown. Set `--max-attempts 1` or `--max-attempts 2` and `--cooldown-seconds 300` when authorizing it. The cooldown accepts 0 to 86400 seconds. The resource and broker limits still count manual restarts. The worker reads prior dispatches from SQLite, including after a worker restart or a replacement authorization.
+
+If an automatic restart fails verification or has an uncertain outcome, the next matching incident requires operator review even after the limits expire. Inspect **Automatic restart blocked** in the incident view. To restore automatic recovery, obtain a new verified manual restart for the same pattern, revoke the old grant and authorize with the new proof. A quarantined resource also requires reconciliation.
+
 A changed configuration or replacement container requires a fresh manually approved recovery and authorization. A failed precondition leaves the investigation available for the operator. Revocation or disabling the diagnostic runbook invalidates queued autonomous actions until dispatch commits. A restart already sent to Docker is reconciled and verified through the normal continuation.
 
 ```sh

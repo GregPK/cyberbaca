@@ -5,6 +5,16 @@ import { runInNewContext } from "node:vm";
 
 const script = readFileSync(new URL("../dashboard/app.js", import.meta.url), "utf8");
 
+test("the incident view explains why the automatic restart was blocked", () => {
+  const summary = runInNewContext(script + `\nconst index = buildIndex(normalize(snapshot));
+    investigationSummary(index, index.tables.incidents[0])`, { snapshot: {
+    incidents: [{ id: "recurrence" }],
+    audit_events: [{ id: "skip", incident_id: "recurrence", type: "runbook_recovery_skipped",
+      details: { blockers: ["Operator review required", "Hourly budget exhausted"] } }]
+  } });
+  assert.equal(summary.recoveryBlockers.join(", "), "Operator review required, Hourly budget exhausted");
+});
+
 test("the dashboard displays the latest dependency check and opens a recorded related incident", () => {
   const summary = runInNewContext(script + `\nconst index = buildIndex(normalize(snapshot));
     investigationSummary(index, index.byKey.get(recordKey("incidents", "client")))`, { snapshot: {

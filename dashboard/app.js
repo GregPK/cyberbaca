@@ -197,6 +197,8 @@ function investigationSummary(index, entry) {
   const diagnosis = audit.findLast(row => ["service_diagnosed", "disk_diagnosed"].includes(row.type));
   const fallback = audit.findLast(row => row.type === "service_model_fallback");
   const runbookMismatch = audit.findLast(row => row.type === "service_runbook_mismatch");
+  const blocked = audit.findLast(row => row.type === "runbook_recovery_skipped");
+  const recoveryBlockers = Array.isArray(blocked?.details?.blockers) ? blocked.details.blockers : [];
   const runbookId = diagnosis?.details?.runbook_id;
   const incomplete = audit.findLast(row => ["service_investigation_incomplete", "service_investigation_skipped",
     "disk_investigation_incomplete"].includes(row.type));
@@ -255,7 +257,7 @@ function investigationSummary(index, entry) {
   const elapsed = diagnosed - opened;
   const attempts = related("budget_ledger").find(row => row.record.type === "model_calls")?.record.used;
   return {
-    investigator, conclusion, citations, checks, dependencies: [...dependencies.values()],
+    investigator, conclusion, citations, checks, dependencies: [...dependencies.values()], recoveryBlockers,
     fallback: fallback?.title, incomplete: incomplete?.title, runbookMismatch: runbookMismatch?.title,
     runbook: validId(runbookId) ? index.byKey.get(recordKey("service_runbooks", runbookId)) : null,
     elapsed: Number.isFinite(elapsed) && elapsed >= 0 ? (elapsed / 1000).toFixed(2) + " s" : null,
