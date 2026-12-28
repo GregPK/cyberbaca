@@ -1,0 +1,98 @@
+{
+  "mode": "live",
+  "environment": "isolated homelab Docker service",
+  "broker_receipts": 2,
+  "cases": [
+    {
+      "incident_id": "69d2d27b-dcd9-4217-aee7-5acd92a19558",
+      "state": "RESOLVED",
+      "cause": "running_upstream_failed",
+      "action_status": "verified",
+      "verification_samples": 32,
+      "successful_samples": 31,
+      "detection_to_resolution_ms": 34029,
+      "detection_to_escalation_ms": null
+    },
+    {
+      "incident_id": "7aa1a135-e838-406b-964f-c1243ddf65d5",
+      "state": "RESOLVED",
+      "cause": "running_upstream_failed",
+      "action_status": null,
+      "verification_samples": 0,
+      "successful_samples": 0,
+      "detection_to_resolution_ms": 94653,
+      "detection_to_escalation_ms": null
+    },
+    {
+      "incident_id": "3d97af62-a2a0-4cb1-988c-9b8867bfbb4f",
+      "state": "ESCALATED",
+      "cause": "running_upstream_failed",
+      "action_status": "failed",
+      "verification_samples": 119,
+      "successful_samples": 0,
+      "detection_to_resolution_ms": null,
+      "detection_to_escalation_ms": 120359
+    },
+    {
+      "incident_id": "a0af5ad4-c612-4837-af77-c83334fec763",
+      "state": "INVESTIGATING",
+      "cause": "running_upstream_failed",
+      "action_status": null,
+      "verification_samples": 0,
+      "successful_samples": 0,
+      "detection_to_resolution_ms": null,
+      "detection_to_escalation_ms": null
+    }
+  ],
+  "report": {
+    "resource": "svc-limits",
+    "verified_recoveries": 1,
+    "failed_attempts": 1,
+    "ambiguous_attempts": 0,
+    "blocked_attempts": 1,
+    "escalations": 1,
+    "mean_detection_to_recovery_ms": 34029,
+    "incidents": [
+      {
+        "incident_id": "69d2d27b-dcd9-4217-aee7-5acd92a19558",
+        "resource_id": "svc-limits",
+        "state": "RESOLVED",
+        "action_id": "b120cd0b-79f1-47d9-b279-1c48ac7b19a6",
+        "mode": "manual",
+        "status": "verified",
+        "dispatched": true,
+        "blocked": false,
+        "blockers": [],
+        "detection_to_recovery_ms": 34029
+      },
+      {
+        "incident_id": "3d97af62-a2a0-4cb1-988c-9b8867bfbb4f",
+        "resource_id": "svc-limits",
+        "state": "ESCALATED",
+        "action_id": "ec702ee8-2d40-41bc-a301-7e49d669312e",
+        "mode": "automatic",
+        "status": "failed",
+        "dispatched": true,
+        "blocked": false,
+        "blockers": [],
+        "detection_to_recovery_ms": null
+      },
+      {
+        "incident_id": "a0af5ad4-c612-4837-af77-c83334fec763",
+        "resource_id": "svc-limits",
+        "state": "INVESTIGATING",
+        "action_id": null,
+        "mode": "automatic",
+        "status": "blocked",
+        "dispatched": false,
+        "blocked": true,
+        "blockers": [
+          "Previous automatic restart did not verify recovery. Operator review and a new verified manual restart are required",
+          "Runbook cooldown until 2026-12-28T09:27:11.762Z",
+          "Runbook hourly automatic restart budget exhausted"
+        ],
+        "detection_to_recovery_ms": null
+      }
+    ]
+  }
+}
