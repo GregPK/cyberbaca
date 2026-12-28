@@ -20,7 +20,8 @@ const config = { id: resource, name: "Recovery fixture", probe: { url: "http://f
 const targets = () => parseMonitorConfig(JSON.stringify({ services: [config] }));
 
 for (const scenario of ["verified", "diagnostic_only", "revoked_before_dispatch", "replaced_container", "changed_configuration",
-  "disabled_mutations", "mismatched_diagnosis", "disabled_runbook", "failed_recovery", "cooldown", "budget"] as const) {
+  "disabled_mutations", "mismatched_diagnosis", "disabled_runbook", "failed_recovery", "cooldown", "budget",
+  "second_attempt_after_cooldown"] as const) {
   test("autonomous runbook recovery: " + scenario, async t => {
     const directory = mkdtempSync(join(tmpdir(), "cyberbaca-autonomous-"));
     const database = join(directory, "runtime.sqlite");
@@ -101,7 +102,7 @@ for (const scenario of ["verified", "diagnostic_only", "revoked_before_dispatch"
       assert.throws(() => authorizeRunbookRecovery(store, String(book.id), proof.id, configured[0], "tester", now,
         { cooldownSeconds: -1, maxAttempts: 3 }), /Cooldown/);
       const grant = authorizeRunbookRecovery(store, String(book.id), proof.id, configured[0], "tester", now,
-        scenario === "cooldown" ? { cooldownSeconds: 600, maxAttempts: 2 } : undefined);
+        scenario === "cooldown" || scenario === "second_attempt_after_cooldown" ? { cooldownSeconds: 600, maxAttempts: 2 } : undefined);
       assert.equal(grant.containerId, identity.id);
       assert.equal(grant.proofActionId, proof.id);
       // Persist the grant across a worker/store replacement.
@@ -119,7 +120,21 @@ for (const scenario of ["verified", "diagnostic_only", "revoked_before_dispatch"
         { id: "svc-dependency", name: "Dependency", probe: { url: "http://fixture.test/dependency" } }] }));
     }
     if (scenario === "disabled_runbook") reviewRunbook(store, String(book.id), "disabled", "tester", now);
+    if (scenario === "second_attempt_after_cooldown") now += 3600000;
     const recurrence = await outage(scenario === "mismatched_diagnosis" ? 200 : 503);
+    if (scenario === "second_attempt_after_cooldown") {
+      await drain();
+      await verify();
+      assert.equal(restarts, 2);
+      await poll(200, 1);
+      now += 600000;
+      await outage();
+      await drain();
+      await verify();
+      assert.equal(restarts, 3);
+      assert.equal(store.snapshot().incidents.at(-1)?.state, "RESOLVED");
+      return;
+    }
     if (scenario === "revoked_before_dispatch") {
       // Two read-only diagnostics, runbook conclusion, action creation and approval transition.
       for (let count = 0; count < 8; count++) {
