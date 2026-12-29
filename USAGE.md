@@ -341,6 +341,14 @@ The acknowledging operator can record multiple changes while the incident remain
 
 The fix command records the operator's work. The monitor closes the incident after three consecutive healthy checks. The dashboard keeps the acknowledgement, timestamped changes and recovery evidence together after resolution.
 
+To try the workflow without a live outage, run the disposable trial from the repository root.
+
+```sh
+node evaluation/operator-response.mjs > operator-trial.json
+```
+
+The trial uses a temporary database and a loopback HTTP service. It inserts a blocked recovery decision, runs the operator commands and advances the monitor clock through three healthy samples. Select **Import JSON** in the dashboard and open `operator-trial.json`. Check the owner, change, reason and recovery evidence on **Operator trial**. Select **Use live records** to return to the deployed database.
+
 ### Measure container recovery
 
 Use the live database or an exported dashboard snapshot. Omit the resource ID to include all monitored services.
