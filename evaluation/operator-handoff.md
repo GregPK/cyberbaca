@@ -13,3 +13,9 @@ The automated tests cover duplicate claims, uncertain delivery, cancellation aft
 ```sh
 node --test tests/handoff.test.ts tests/runbook-recovery.test.ts tests/dashboard.test.ts
 ```
+
+## Operator response
+
+The repeated failure test now acknowledges the blocked incident, replaces the worker and reopens the SQLite database. It rejects a competing operator, records a change and its reason once across duplicate submissions, and confirms that the incident remains open through the first two healthy checks. The third resolves it. The dashboard summary retains ownership, the note and the three HTTP 200 observations.
+
+A separate CLI trial used a loopback HTTP service and controlled monitor timestamps. It seeded the blocked decision on an investigated incident, acknowledged it, restarted the worker and recorded a fix. The exported snapshot showed the same sequence of two investigating states followed by resolution. The dashboard linked the three recovery samples.

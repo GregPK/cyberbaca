@@ -325,6 +325,22 @@ For an authenticated topic, mount a token file read-only into the worker and set
 
 The worker queues the handoff in SQLite with the blocked decision. A replacement worker can deliver a queued notification. The worker claims it before sending, so a lost response or interruption after the claim can leave delivery unconfirmed. The dashboard shows the recorded handoff status. A queued notification is cancelled if the incident has already closed. Leave the topic unset to disable notifications. [Operator handoff trial](evaluation/operator-handoff.md)
 
+### Take ownership and record a fix
+
+Use the incident ID from the notification or dashboard. Acknowledge the blocked incident while it is under investigation. The CLI records the current operating system account and the time. Repeating the acknowledgement under the same account returns the original record. A different account cannot take over an acknowledged incident.
+
+```sh
+npm run --silent sre -- incident acknowledge INCIDENT_ID
+npm run --silent sre -- incident fix INCIDENT_ID --change "Restored the original health route" --reason "The replacement route returned HTTP 503"
+npm run --silent sre -- incident show INCIDENT_ID
+```
+
+Use the database that holds the incident. With Docker Compose, replace `npm run --silent sre --` with `docker compose exec -T worker node src/cli.ts`. A shared container account identifies the account running the commands. Use distinct accounts with database access when individual attribution matters.
+
+The acknowledging operator can record multiple changes while the incident remains open. Each change and reason accepts up to 2000 characters. An identical consecutive submission returns the existing note. Acknowledgement cancels a notification that is still queued.
+
+The fix command records the operator's work. The monitor closes the incident after three consecutive healthy checks. The dashboard keeps the acknowledgement, timestamped changes and recovery evidence together after resolution.
+
 ### Measure container recovery
 
 Use the live database or an exported dashboard snapshot. Omit the resource ID to include all monitored services.
