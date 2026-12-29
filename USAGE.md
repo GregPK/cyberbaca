@@ -310,6 +310,21 @@ docker compose exec -T worker node src/cli.ts mutations disable
 
 The `runbook show` output and dashboard expose the current grant and proof action. Every automatic action has its own approval and execution journal.
 
+### Notify an operator after a failed automatic restart
+
+When a recurring incident matches a runbook whose last automatic restart failed verification or had an uncertain outcome, the incident links to the previous restart and incident. Open **Previous verification** to see how many samples passed and what the last probes returned.
+
+To enable one ntfy notification per blocked incident, set the topic and the dashboard address that the operator can open in the stack's `.env` file.
+
+```dotenv
+SRE_NTFY_URL=https://ntfy.example.com/our-recovery-topic
+SRE_DASHBOARD_URL=https://dashboard.example.com/
+```
+
+For an authenticated topic, mount a token file read-only into the worker and set `SRE_NTFY_TOKEN_FILE` to its container path. Recreate the worker after changing the environment. The message includes the service ID and a link that selects the incident when the dashboard loads its live records. [ntfy publishing options](https://docs.ntfy.sh/publish/)
+
+The worker queues the handoff in SQLite with the blocked decision. A replacement worker can deliver a queued notification. The worker claims it before sending, so a lost response or interruption after the claim can leave delivery unconfirmed. The dashboard shows the recorded handoff status. A queued notification is cancelled if the incident has already closed. Leave the topic unset to disable notifications. [Operator handoff trial](evaluation/operator-handoff.md)
+
 ### Measure container recovery
 
 Use the live database or an exported dashboard snapshot. Omit the resource ID to include all monitored services.
