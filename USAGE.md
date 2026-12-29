@@ -327,7 +327,7 @@ The worker queues the handoff in SQLite with the blocked decision. A replacement
 
 ### Take ownership and record a fix
 
-Use the incident ID from the notification or dashboard. Acknowledge the blocked incident while it is under investigation. The CLI records the current operating system account and the time. Repeating the acknowledgement under the same account returns the original record. A different account cannot take over an acknowledged incident.
+Use the incident ID from the dashboard or notification. You can acknowledge any active HTTP or disk incident, including an incident that has just opened. The CLI records the current operating system account and the time. Repeating the acknowledgement under the same account returns the original record. A different account cannot take over an acknowledged incident.
 
 ```sh
 npm run --silent sre -- incident acknowledge INCIDENT_ID
@@ -339,7 +339,7 @@ Use the database that holds the incident. With Docker Compose, replace `npm run 
 
 The acknowledging operator can record multiple changes while the incident remains open. Each change and reason accepts up to 2000 characters. An identical consecutive submission returns the existing note. Acknowledgement cancels a notification that is still queued.
 
-The fix command records the operator's work. The monitor closes the incident after three consecutive healthy checks. The dashboard keeps the acknowledgement, timestamped changes and recovery evidence together after resolution.
+Record the fix while the incident is active. The HTTP monitor closes an incident after three consecutive healthy checks. For disk pressure, a reading below the configured threshold confirms recovery. The dashboard keeps the acknowledgement, timestamped changes and recovery evidence together after resolution.
 
 To try the workflow without a live outage, run the disposable trial from the repository root.
 
@@ -347,7 +347,7 @@ To try the workflow without a live outage, run the disposable trial from the rep
 node evaluation/operator-response.mjs > operator-trial.json
 ```
 
-The trial uses a temporary database and a loopback HTTP service. It inserts a blocked recovery decision, runs the operator commands and advances the monitor clock through three healthy samples. Select **Import JSON** in the dashboard and open `operator-trial.json`. Check the owner, change, reason and recovery evidence on **Operator trial**. Select **Use live records** to return to the deployed database.
+The trial uses a temporary database and a loopback HTTP service. It runs the operator commands during an ordinary HTTP outage and advances the monitor clock through three healthy samples. Select **Import JSON** in the dashboard and open `operator-trial.json`. Check the owner, change, reason and recovery evidence on **Operator trial**. Select **Use live records** to return to the deployed database.
 
 ### Measure container recovery
 

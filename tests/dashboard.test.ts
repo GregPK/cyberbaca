@@ -27,6 +27,20 @@ test("the incident view explains why the automatic restart was blocked", () => {
   assert.equal(summary.handoff, "Operator notification accepted");
 });
 
+test("the dashboard links an acknowledged disk incident to its recovery reading", () => {
+  const summary = runInNewContext(script + `\nconst index = buildIndex(normalize(snapshot));
+    investigationSummary(index, index.tables.incidents[0])`, { snapshot: {
+    incidents: [{ id: "disk", state: "RESOLVED" }],
+    audit_events: [{ id: "owner", incident_id: "disk", type: "operator_acknowledged", details: { operator: "alex" } }],
+    evidence: [
+      { id: "alert", incident_id: "disk", source: "disk_alert" },
+      { id: "recovery", incident_id: "disk", source: "disk_recovery" }
+    ]
+  } });
+  assert.equal(summary.owner.operator, "alex");
+  assert.equal(summary.recoveryEvidence.id, "recovery");
+});
+
 test("the dashboard times verified recovery from detection and excludes failed restarts", () => {
   const summaries = runInNewContext(script + `\nconst index = buildIndex(normalize(snapshot));
     index.tables.incidents.map(entry => investigationSummary(index, entry))`, { snapshot: {
