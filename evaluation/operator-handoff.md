@@ -25,3 +25,20 @@ A separate CLI trial used a loopback HTTP service and controlled monitor timesta
 The deployed worker image ran a disposable HTTP service on the homelab host with its own SQLite database. The test used the normal 30-second monitoring interval. Three HTTP 503 responses opened the incident. After acknowledgement, a replacement worker opened the database and the operator recorded the change and reason. The first two HTTP 200 responses left the incident under investigation. The third closed it.
 
 The dashboard summary preserved the acknowledgement, the reason and the three healthy readings. The trial recorded zero actions and no blocked recovery decision. The production dashboard retained its 14 incidents. The disk pressure test also exercises acknowledgement before investigation and preserves the recovery reading.
+
+## Recurring fix review
+
+A loopback service returned HTTP 503 on its monitored route while the direct endpoint continued to return HTTP 200. The trial used three independent outages with controlled monitor timestamps and the actual operator CLI. Each incident resolved after three healthy samples. The operator confirmed one recorded change after each resolution.
+
+| Incident | Confirmed change | Earlier incidents visible | Fix suggestions |
+| --- | --- | ---: | ---: |
+| First | Restore the original route | 0 | 0 |
+| Second | Clear the proxy cache | 1 | 0 |
+| Third | Restore the original route | 2 | 1 |
+
+The dashboard retained both earlier histories, including each note and its recovery evidence. The review suggestion linked the first and third confirmations. The second incident remained available for comparison. The trial recorded zero actions. The test also checks that a different operator, a change from another incident and a confirmation before resolution are rejected.
+
+```sh
+node --test tests/runbooks.test.ts
+npm run --silent sre -- runbook suggestions
+```
