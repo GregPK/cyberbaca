@@ -16,8 +16,10 @@ import { restartContract, restartDigest } from "./remediation.ts";
 import type { RemediationBroker, RestartArguments } from "./remediation.ts";
 import { currentFailure, diagnosticFingerprint, readRestartArguments, recoveredService, restartEvidence, serviceActionProbes } from "./service-remediation.ts";
 import type { ServiceActionProbes } from "./service-remediation.ts";
-import { actionRecovery, matchedRecovery, recoveryApprovalValid, recoveryAuthorization, recoveryLimitBlockers, recoveryMatches } from "./runbook-recovery.ts";
+import { actionRecovery, matchedRecovery, recoveryApprovalValid, recoveryAuthorization, recoveryLimits, recoveryMatches } from "./runbook-recovery.ts";
 import type { AuthorizedRecovery } from "./runbook-recovery.ts";
+import { deliverHandoff, queueHandoff } from "./handoff.ts";
+import type { NotifyOperator } from "./handoff.ts";
 
 const contract = Object.freeze({ name: "restart_database", version: 1, target: "svc-db" });
 const digest = createHash("sha256").update(JSON.stringify({ target: contract.target })).digest("hex");
@@ -40,6 +42,7 @@ type Options = {
   readMonitorTargets?: () => Promise<MonitorTarget[]>; monitorTelemetryDir?: string; serviceReasoner?: ServiceReasoner;
   modelServiceIds?: ReadonlySet<string>;
   diskConfigPath?: string;
+  notifyOperator?: NotifyOperator;
   remediationBroker?: RemediationBroker;
   readRemediationTargets?: () => Promise<MonitorTarget[]>;
 };
@@ -59,6 +62,7 @@ export class Runtime {
   readonly serviceReasoner: ServiceReasoner | undefined;
   readonly modelServiceIds: Options["modelServiceIds"];
   readonly diskConfigPath: Options["diskConfigPath"];
+  readonly notifyOperator: Options["notifyOperator"];
   readonly remediationBroker: Options["remediationBroker"];
   readonly readRemediationTargets: Options["readRemediationTargets"];
 
@@ -76,6 +80,7 @@ export class Runtime {
     this.serviceReasoner = options.serviceReasoner;
     this.modelServiceIds = options.modelServiceIds;
     this.diskConfigPath = options.diskConfigPath;
+    this.notifyOperator = options.notifyOperator;
     this.remediationBroker = options.remediationBroker;
     this.readRemediationTargets = options.readRemediationTargets ?? options.readMonitorTargets;
   }
@@ -186,6 +191,7 @@ export class Runtime {
   }
 
   async tick(): Promise<boolean> {
+    if (this.notifyOperator && await deliverHandoff(this.store, this.clock, this.notifyOperator)) return true;
     const job = this.claim();
     if (!job) return false;
     switch (job.continuation) {
@@ -714,10 +720,12 @@ export class Runtime {
       if (!enabled) blockers.push("Recovery actions are disabled");
       if (!probes || !this.serviceRestartEvidence(incident.id, probes, now).length) blockers.push("Fresh supported container outage evidence is unavailable");
       if (this.latestAction(incident.id)) blockers.push("An action already exists for the incident");
-      if (recovery) blockers.push(...recoveryLimitBlockers(this.store, recovery, now));
+      const limits = recovery && recoveryLimits(this.store, recovery, now);
+      if (limits) blockers.push(...limits.blockers);
       if (blockers.length || !recovery || !args) {
         this.store.audit(now, incident.id, "runbook_recovery_skipped", "Autonomous recovery was skipped", null,
-          { runbook_id: recovery?.runbookId, blockers });
+          { runbook_id: recovery?.runbookId, blockers, ...limits?.previous });
+        if (limits?.previous && this.notifyOperator) queueHandoff(this.store, now, incident.id, limits.previous);
         this.store.run("UPDATE jobs SET continuation='inspect_http_service' WHERE id=?", job.id);
         this.complete(job);
         return;
@@ -817,7 +825,7 @@ export class Runtime {
     const recovery = service && actionRecovery(this.store, action.id) && matchedRecovery(this.store, action.incident_id);
     return {
       service, validContract, enabled, restarts, evidence, approval: this.approvalState(action, now),
-      recoveryBlockers: recovery ? recoveryLimitBlockers(this.store, recovery, now) : [],
+      recoveryBlockers: recovery ? recoveryLimits(this.store, recovery, now).blockers : [],
       evidenceFresh: service ? evidence.length > 0 : evidence.some(row => row.source === "database" && row.observed_at >= now - evidenceLifetime),
       failedProbes: service ? currentFailure(serviceProbes, args) : fixtureProbes?.database === false && fixtureProbes.service === false && fixtureProbes.originalProbe === false,
       probesAvailable: probes !== null

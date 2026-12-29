@@ -199,6 +199,11 @@ function investigationSummary(index, entry) {
   const runbookMismatch = audit.findLast(row => row.type === "service_runbook_mismatch");
   const blocked = audit.findLast(row => row.type === "runbook_recovery_skipped");
   const recoveryBlockers = Array.isArray(blocked?.details?.blockers) ? blocked.details.blockers : [];
+  const previous = index.byKey.get(recordKey("action_attempts", blocked?.details?.previous_action_id));
+  const previousIncident = previous && index.byKey.get(recordKey("incidents", previous.record.incident_id));
+  const verification = previous ? index.tables.audit_events.filter(row =>
+    row.record.action_attempt_id === previous.id && row.record.type === "verification_sample") : [];
+  const handoff = audit.findLast(row => row.type?.startsWith("handoff_"));
   const runbookId = diagnosis?.details?.runbook_id;
   const incomplete = audit.findLast(row => ["service_investigation_incomplete", "service_investigation_skipped",
     "disk_investigation_incomplete"].includes(row.type));
@@ -263,6 +268,10 @@ function investigationSummary(index, entry) {
   return {
     investigator, conclusion, citations, checks, dependencies: [...dependencies.values()], recoveryBlockers, recoveryElapsed,
     restart, automatic: audit.some(row => row.type === "runbook_recovery_action"),
+    previous, previousIncident, handoff: handoff?.title,
+    verificationCount: verification.length,
+    verificationPassed: verification.filter(row => row.record.title === "Independent probes passed").length,
+    lastVerification: verification.at(-1)?.record.details,
     fallback: fallback?.title, incomplete: incomplete?.title, runbookMismatch: runbookMismatch?.title,
     runbook: validId(runbookId) ? index.byKey.get(recordKey("service_runbooks", runbookId)) : null,
     elapsed: Number.isFinite(elapsed) && elapsed >= 0 ? (elapsed / 1000).toFixed(2) + " s" : null,
@@ -400,7 +409,11 @@ function startDashboard() {
           if (!response.ok) throw new Error("Live records unavailable");
           const records = normalize(await response.json());
           if (liveRequest !== request) return;
+          const requested = !liveLoaded.value && new URLSearchParams(location.search).get("incident");
           snapshot.value = records;
+          if (requested && index.value.byKey.has(recordKey("incidents", requested))) {
+            selection.value = recordKey("incidents", requested);
+          }
           source.value = "Live records";
           liveStatus.value = "";
           liveLoaded.value = true;

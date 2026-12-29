@@ -77,18 +77,20 @@ export function authorizeRunbookRecovery(store: Store, id: string, proofActionId
 
 // Count committed dispatches across incidents and grants. Reissuing a grant
 // cannot reset the hourly budget or clear a failure with an older proof.
-export function recoveryLimitBlockers(store: Store, recovery: AuthorizedRecovery, now: number) {
+export function recoveryLimits(store: Store, recovery: AuthorizedRecovery, now: number) {
   const { limits = defaultLimits, proofActionId } = recovery.authorization;
-  const attempts = store.all<{ dispatched_at: number; dispatch_status: string; updated_at: number }>(`
-    SELECT a.dispatched_at,a.dispatch_status,a.updated_at FROM action_attempts a
+  const attempts = store.all<{ id: string; incident_id: string; dispatched_at: number; dispatch_status: string; updated_at: number }>(`
+    SELECT a.id,a.incident_id,a.dispatched_at,a.dispatch_status,a.updated_at FROM action_attempts a
     JOIN audit_events e ON e.action_attempt_id=a.id AND e.type='runbook_recovery_action'
     WHERE a.dispatched_at IS NOT NULL AND json_extract(e.details,'$.runbook_id')=?
     ORDER BY a.dispatched_at DESC`, recovery.runbookId);
   const latest = attempts[0];
-  if (!latest) return [];
+  if (!latest) return { blockers: [] };
   const proof = store.get<{ updated_at: number }>("SELECT updated_at FROM action_attempts WHERE id=? AND dispatch_status='verified'", proofActionId);
   const blockers = [];
-  if (latest.dispatch_status !== "verified" && (!proof || proof.updated_at <= latest.updated_at)) {
+  const previous = latest.dispatch_status !== "verified" && (!proof || proof.updated_at <= latest.updated_at)
+    ? { previous_action_id: latest.id, previous_incident_id: latest.incident_id } : undefined;
+  if (previous) {
     blockers.push("Previous automatic restart did not verify recovery. Operator review and a new verified manual restart are required");
   }
   const next = latest.dispatched_at + limits.cooldownSeconds * 1000;
@@ -96,7 +98,7 @@ export function recoveryLimitBlockers(store: Store, recovery: AuthorizedRecovery
   if (attempts.filter(row => row.dispatched_at > now - 3600000).length >= limits.maxAttempts) {
     blockers.push("Runbook hourly automatic restart budget exhausted");
   }
-  return blockers;
+  return { blockers, previous };
 }
 
 export function revokeRunbookRecovery(store: Store, id: string, operator: string, now = Date.now()) {

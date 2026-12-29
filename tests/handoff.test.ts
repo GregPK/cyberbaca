@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { test } from "node:test";
+import { deliverHandoff, ntfyNotifier, queueHandoff } from "../src/handoff.ts";
+import { Store } from "../src/store.ts";
+
+const previous = { previous_action_id: "prior-action", previous_incident_id: "prior-incident" };
+
+test("ntfy sends one operator handoff with a dashboard link and no raw evidence", async t => {
+  const requests: { body: string; click: string }[] = [];
+  const server = createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    requests.push({ body, click: String(req.headers.click) });
+    res.writeHead(200).end();
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const notify = ntfyNotifier("http://127.0.0.1:" + address.port + "/alerts", "https://dashboard.example/");
+  const store = new Store(":memory:");
+  t.after(() => { server.close(); store.close(); });
+  store.run(`INSERT INTO incidents (id,correlation_key,resource_id,summary,severity,state,opened_at,updated_at)
+    VALUES ('incident-a','monitor:svc-app','svc-app','private details','medium','INVESTIGATING',0,0)`);
+  store.transaction(() => {
+    queueHandoff(store, 1, "incident-a", previous);
+    queueHandoff(store, 2, "incident-a", previous);
+  });
+  await Promise.all([deliverHandoff(store, Date.now, notify), deliverHandoff(store, Date.now, notify)]);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].click, "https://dashboard.example/?incident=incident-a");
+  assert.match(requests[0].body, /svc-app/);
+  assert.doesNotMatch(requests[0].body, /private details/);
+  assert.equal(store.snapshot().audit_events.at(-1)?.type, "handoff_sent");
+});
+
+test("an ambiguous delivery is recorded once and a resolved incident cancels its queued handoff", async t => {
+  const store = new Store(":memory:");
+  t.after(() => store.close());
+  for (const state of ["INVESTIGATING", "RESOLVED"]) {
+    store.run(`INSERT INTO incidents (id,correlation_key,resource_id,summary,severity,state,opened_at,updated_at)
+      VALUES (?,?,'svc-app','app','medium',?,0,0)`, state, state, state);
+    queueHandoff(store, 0, state, previous);
+  }
+  let calls = 0;
+  const notify = async () => { calls++; throw Error("Lost response"); };
+  await deliverHandoff(store, Date.now, notify);
+  await deliverHandoff(store, Date.now, notify);
+  assert.equal(await deliverHandoff(store, Date.now, notify), false);
+  assert.equal(calls, 1);
+  assert.deepEqual(store.snapshot().audit_events.map(row => row.type),
+    ["handoff_queued", "handoff_queued", "handoff_sending", "handoff_unconfirmed", "handoff_cancelled"]);
+});

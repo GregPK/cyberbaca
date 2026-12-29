@@ -118,6 +118,23 @@
                   <dt>Automatic restart blocked</dt>
                   <dd><div v-for="reason in investigation.recoveryBlockers" :key="reason">{{ reason }}</div></dd>
                 </template>
+                <template v-if="investigation.previous">
+                  <dt>Previous restart</dt>
+                  <dd><button class="reference" @click="open(investigation.previous)">{{ humanize(investigation.previous.status) }}</button>
+                    <span v-if="investigation.previousIncident"> · <button class="reference" @click="open(investigation.previousIncident)">Open previous incident</button></span>
+                    <div>{{ investigation.previous.record.result }}</div>
+                  </dd>
+                  <template v-if="investigation.verificationCount">
+                    <dt>Previous verification</dt>
+                    <dd>{{ investigation.verificationPassed }} of {{ investigation.verificationCount }} checks passed
+                      <div v-if="investigation.lastVerification?.monitored">
+                        Last check · Monitored {{ investigation.lastVerification.monitored.http_status ?? humanize(investigation.lastVerification.monitored.outcome) }}
+                        · Direct {{ investigation.lastVerification.upstream.http_status ?? humanize(investigation.lastVerification.upstream.outcome) }}
+                      </div>
+                    </dd>
+                  </template>
+                </template>
+                <template v-if="investigation.handoff"><dt>Operator handoff</dt><dd>{{ investigation.handoff }}</dd></template>
                 <template v-if="investigation.incomplete"><dt>Investigation status</dt><dd>{{ investigation.incomplete }}</dd></template>
               </dl>
               <h4 v-if="investigation.checks.length">Checks</h4>

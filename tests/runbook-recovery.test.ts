@@ -52,7 +52,9 @@ for (const scenario of ["verified", "diagnostic_only", "revoked_before_dispatch"
       },
       async receipt(key) { return receipts.has(key); }
     };
+    const notifications: string[] = [];
     const options = { clock, monitorTelemetryDir: directory, readMonitorTargets: async () => configured,
+      notifyOperator: async (message: import("../src/handoff.ts").Handoff) => { notifications.push(message.incident_id); },
       remediationBroker: broker, sampleMs: 100, sustainedMs: 300, timeoutMs: 1000 };
     let runtime = new Runtime(store, lab, scripted, options);
     async function poll(status: number, count = 3) {
@@ -177,6 +179,22 @@ for (const scenario of ["verified", "diagnostic_only", "revoked_before_dispatch"
       assert.equal(restarts, 2);
       assert.equal(records.action_attempts.length, 2);
       const skipped = records.audit_events.find(row => row.incident_id === next && row.type === "runbook_recovery_skipped");
+      if (scenario === "failed_recovery") {
+        assert.equal(skipped?.details.previous_action_id, records.action_attempts[1].id);
+        assert.equal(skipped?.details.previous_incident_id, recurrence);
+        assert.deepEqual(notifications, [next]);
+        store.close();
+        store = new Store(database);
+        runtime = new Runtime(store, lab, scripted, options);
+        await drain();
+        assert.deepEqual(notifications, [next]);
+        direct = 200;
+        await poll(200);
+        assert.equal(store.snapshot().incidents.at(-1)?.state, "RESOLVED");
+        assert.equal(restarts, 2);
+        return;
+      }
+      assert.deepEqual(notifications, []);
       assert.match(skipped?.details.blockers.join(" "), scenario === "failed_recovery" ? /Operator review/ :
         scenario === "cooldown" ? /cooldown/ : /budget exhausted/);
       const report = recoveryReport(records, resource);

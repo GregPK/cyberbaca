@@ -8,11 +8,23 @@ const script = readFileSync(new URL("../dashboard/app.js", import.meta.url), "ut
 test("the incident view explains why the automatic restart was blocked", () => {
   const summary = runInNewContext(script + `\nconst index = buildIndex(normalize(snapshot));
     investigationSummary(index, index.tables.incidents[0])`, { snapshot: {
-    incidents: [{ id: "recurrence" }],
-    audit_events: [{ id: "skip", incident_id: "recurrence", type: "runbook_recovery_skipped",
-      details: { blockers: ["Operator review required", "Hourly budget exhausted"] } }]
+    incidents: [{ id: "recurrence" }, { id: "prior" }],
+    action_attempts: [{ id: "restart", incident_id: "prior", dispatch_status: "failed" }],
+    audit_events: [
+      { id: "check", incident_id: "prior", action_attempt_id: "restart", type: "verification_sample",
+        details: { monitored: { http_status: 503 }, upstream: { http_status: 503 } } },
+      { id: "skip", incident_id: "recurrence", type: "runbook_recovery_skipped",
+        details: { previous_action_id: "restart", previous_incident_id: "prior", blockers: ["Operator review required", "Hourly budget exhausted"] } },
+      { id: "sent", incident_id: "recurrence", type: "handoff_sent", title: "Operator notification accepted" }
+    ]
   } });
   assert.equal(summary.recoveryBlockers.join(", "), "Operator review required, Hourly budget exhausted");
+  assert.equal(summary.previous.id, "restart");
+  assert.equal(summary.previousIncident.id, "prior");
+  assert.equal(summary.verificationCount, 1);
+  assert.equal(summary.verificationPassed, 0);
+  assert.equal(summary.lastVerification.monitored.http_status, 503);
+  assert.equal(summary.handoff, "Operator notification accepted");
 });
 
 test("the dashboard times verified recovery from detection and excludes failed restarts", () => {

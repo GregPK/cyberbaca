@@ -20,6 +20,7 @@ import { Store } from "./store.ts";
 import { discoverExistingRunbooks, getRunbook, proposeRunbook, reviewRunbook, validateRunbook } from "./runbooks.ts";
 import { authorizeRunbookRecovery, revokeRunbookRecovery } from "./runbook-recovery.ts";
 import { recoveryReport } from "./recovery-report.ts";
+import { ntfyNotifier } from "./handoff.ts";
 import type { ServiceReasoner } from "./service-investigation.ts";
 
 const help = `Usage: npm run --silent sre -- <command> [options]
@@ -294,6 +295,8 @@ async function main() {
       serviceReasoner: command === "run" && serviceModelMode === "pi" ? serviceReasoner : undefined,
       modelServiceIds: serviceIds && new Set(serviceIds),
       diskConfigPath: process.env.SRE_DISK_CONFIG,
+      notifyOperator: command === "run" && process.env.SRE_NTFY_URL ?
+        ntfyNotifier(process.env.SRE_NTFY_URL, process.env.SRE_DASHBOARD_URL ?? "", process.env.SRE_NTFY_TOKEN_FILE) : undefined,
       remediationBroker: process.env.SRE_REMEDIATION_SOCKET ? new SocketRemediationBroker(process.env.SRE_REMEDIATION_SOCKET) : undefined,
       readRemediationTargets: async () => parseMonitorConfig(await readFile(monitorConfigPath, "utf8"))
     });
