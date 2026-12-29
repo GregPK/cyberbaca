@@ -349,6 +349,21 @@ node evaluation/operator-response.mjs > operator-trial.json
 
 The trial uses a temporary database and a loopback HTTP service. It runs the operator commands during an ordinary HTTP outage and advances the monitor clock through three healthy samples. Select **Import JSON** in the dashboard and open `operator-trial.json`. Check the owner, change, reason and recovery evidence on **Operator trial**. Select **Use live records** to return to the deployed database.
 
+### Review recurring fixes
+
+The incident view lists earlier incidents for the same resource and diagnosis. Open an incident or its recovery evidence to inspect the operator's notes and the checks that confirmed recovery.
+
+Keep the `fix_id` returned by `incident fix`, or look up the change in `incident show`. After the incident resolves, the acknowledging operator can confirm one recorded change as the effective fix.
+
+```sh
+npm run --silent sre -- incident confirm-fix INCIDENT_ID FIX_ID
+npm run --silent sre -- runbook suggestions
+```
+
+Two independent resolved service incidents must have matching supported diagnoses, monitor configurations, applicable dependencies and confirmed change text. The reasons may differ. The harness replays the diagnostic checks against both histories and links the suggested runbook to the two fixes. The dashboard shows **Runbooks to review** for the matching configuration. Different changes remain visible in incident history.
+
+The suggestion is a review record. The existing diagnostic runbook approval and recovery authorization commands govern execution. A confirmed disk fix remains available in incident history.
+
 ### Measure container recovery
 
 Use the live database or an exported dashboard snapshot. Omit the resource ID to include all monitored services.

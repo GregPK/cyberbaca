@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -10,6 +11,64 @@ import { parseMonitorConfig } from "../src/monitor-config.ts";
 import { Runtime } from "../src/runtime.ts";
 import { discoverExistingRunbooks, proposeRunbook, reviewRunbook, validateRunbook } from "../src/runbooks.ts";
 import { Store } from "../src/store.ts";
+import { acknowledgeIncident, confirmOperatorFix, recordOperatorFix } from "../src/operator-response.ts";
+
+test("related incidents retain conflicting fixes and suggest review only after two matching confirmations", async t => {
+  const store = new Store(":memory:");
+  const lab = new Lab();
+  t.after(() => { store.close(); lab.close(); });
+  const targets = parseMonitorConfig(JSON.stringify({ services: [{
+    id: "svc-route", name: "Route", probe: { url: "http://local.test/health" }, upstream: { url: "http://local.test/direct" }
+  }] }));
+  let now = Date.now();
+  let status = 503;
+  const clock = () => now;
+  t.mock.method(globalThis, "fetch", async (url: URL) => new Response(null, { status: url.pathname === "/direct" ? 200 : status }));
+  const worker = new Runtime(store, lab, scripted, { clock, readMonitorTargets: async () => targets });
+  const dashboard = readFileSync(new URL("../dashboard/app.js", import.meta.url), "utf8");
+  function summary() {
+    return runInNewContext(dashboard + `\nconst index = buildIndex(normalize(snapshot));
+      investigationSummary(index, index.tables.incidents.at(-1))`, { snapshot: store.snapshot() });
+  }
+  async function poll(result: number) {
+    status = result;
+    for (let count = 0; count < 3; count++) { now += monitorIntervalMs; await pollMonitoredServices(store, targets, clock); }
+    while (await worker.tick()) { /* Drain the investigation. */ }
+  }
+  async function episode(change: string, reason: string) {
+    await poll(503);
+    const incident = String(store.snapshot().incidents.at(-1)!.id);
+    acknowledgeIncident(store, incident, "alex", now);
+    const note = recordOperatorFix(store, incident, "alex", change, reason, now);
+    assert.throws(() => confirmOperatorFix(store, incident, note.fix_id, "alex", now), /resolved/);
+    await poll(200);
+    assert.throws(() => confirmOperatorFix(store, incident, note.fix_id, "sam", now), /your recorded fix/);
+    return { incident, note };
+  }
+  const first = await episode("Restored the original route", "The proxy pointed to an old endpoint");
+  confirmOperatorFix(store, first.incident, first.note.fix_id, "alex", now);
+  const second = await episode("Cleared the proxy cache", "The cache retained an error response");
+  assert.throws(() => confirmOperatorFix(store, second.incident, first.note.fix_id, "alex", now), /your recorded fix/);
+  confirmOperatorFix(store, second.incident, second.note.fix_id, "alex", now);
+  assert.equal(summary().suggestions.length, 0);
+  const third = await episode(first.note.change, "The new route failed its health check");
+  const before = summary();
+  assert.equal(before.history.length, 2);
+  assert.equal(before.history[0].fixes[0].change, second.note.change);
+  assert.equal(before.history[1].fixes[0].change, first.note.change);
+  assert.equal(before.history[0].recovery.record.result.length, 3);
+  assert.equal(before.history[1].fixes[0].confirmed, true);
+  assert.equal(before.suggestions.length, 0);
+  const confirmed = confirmOperatorFix(store, third.incident, third.note.fix_id, "alex", now);
+  assert.equal(confirmed.suggestion?.source_fix_id, first.note.fix_id);
+  assert.equal(confirmed.suggestion?.validation_fix_id, third.note.fix_id);
+  confirmOperatorFix(store, third.incident, third.note.fix_id, "alex", now);
+  assert.equal(summary().suggestions.length, 1);
+  assert.equal(summary().suggestions[0].change, first.note.change);
+  assert.equal(summary().suggestions[0].book.status, "validated");
+  assert.equal(store.snapshot().action_attempts.length, 0);
+  assert.equal(store.snapshot().service_runbooks[0].recovery_authorization, null);
+});
 
 test("a reviewed runbook reuses a validated investigation with no model calls and falls back when observations differ", async t => {
   const directory = mkdtempSync(join(tmpdir(), "cyberbaca-runbook-"));

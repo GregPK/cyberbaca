@@ -189,6 +189,41 @@ function observationLabel(record) {
   return "";
 }
 
+function operatorNotes(audit) {
+  const confirmed = audit.find(row => row.type === "operator_fix_confirmed")?.details?.fix_id;
+  return audit.filter(row => row.type === "operator_fix_recorded").map(row => ({
+    id: row.id, timestamp: row.timestamp, change: row.details?.change, reason: row.details?.reason,
+    confirmed: row.id === confirmed
+  }));
+}
+
+function recoveryRecord(evidence) {
+  return evidence.findLast(row => row.record.source === "disk_recovery" ||
+    (row.record.source === "http_monitor" && Array.isArray(row.record.result) &&
+      row.record.result.length === 3 && row.record.result.every(check => check.outcome === "healthy")));
+}
+
+function relatedIncidents(index, current, cause) {
+  if (!cause || cause === "inconclusive" || !current.record.resource_id) return [];
+  const prior = index.tables.incidents.filter(row => row.record.resource_id === current.record.resource_id &&
+    Date.parse(row.record.opened_at) < Date.parse(current.record.opened_at));
+  const byIncident = new Map(prior.map(row => [row.id, { entry: row, audit: [], evidence: [] }]));
+  for (const row of index.tables.audit_events) {
+    const history = byIncident.get(row.record.incident_id);
+    if (!history) continue;
+    history.audit.push(row.record);
+    if (row.record.type === "verification_sample" && history.entry.status === "RESOLVED") history.verification = row;
+  }
+  for (const row of index.tables.evidence) byIncident.get(row.record.incident_id)?.evidence.push(row);
+  return [...byIncident.values()].filter(({ audit }) =>
+    audit.findLast(row => ["service_diagnosed", "disk_diagnosed"].includes(row.type))?.details?.cause === cause)
+    .sort((a, b) => Date.parse(b.entry.record.opened_at) - Date.parse(a.entry.record.opened_at))
+    .map(({ entry, audit, evidence, verification }) => ({
+      entry, fixes: operatorNotes(audit), recovery: recoveryRecord(evidence) ?? verification,
+      owner: audit.find(row => row.type === "operator_acknowledged")?.details?.operator
+    }));
+}
+
 function investigationSummary(index, entry) {
   if (entry?.table !== "incidents") return null;
   const incident = entry.record;
@@ -205,9 +240,7 @@ function investigationSummary(index, entry) {
     row.record.action_attempt_id === previous.id && row.record.type === "verification_sample") : [];
   const handoff = audit.findLast(row => row.type?.startsWith("handoff_"));
   const owner = audit.find(row => row.type === "operator_acknowledged")?.details;
-  const fixes = audit.filter(row => row.type === "operator_fix_recorded").map(row => ({
-    id: row.id, timestamp: row.timestamp, change: row.details?.change, reason: row.details?.reason
-  }));
+  const fixes = operatorNotes(audit);
   const runbookId = diagnosis?.details?.runbook_id;
   const incomplete = audit.findLast(row => ["service_investigation_incomplete", "service_investigation_skipped",
     "disk_investigation_incomplete"].includes(row.type));
@@ -228,9 +261,15 @@ function investigationSummary(index, entry) {
   }
 
   const evidence = related("evidence");
-  const recoveryEvidence = owner && incident.state === "RESOLVED" && evidence.findLast(row =>
-    row.record.source === "disk_recovery" || (row.record.source === "http_monitor" && Array.isArray(row.record.result) &&
-    row.record.result.length === 3 && row.record.result.every(check => check.outcome === "healthy")));
+  const recoveryEvidence = owner && incident.state === "RESOLVED" && recoveryRecord(evidence);
+  const fingerprint = evidence.find(row => row.record.source === "monitored_http")?.record.result?.config_fingerprint;
+  const suggestions = index.tables.audit_events.filter(row => row.record.type === "runbook_fix_suggested").flatMap(row => {
+    const details = row.record.details;
+    const book = index.byKey.get(recordKey("service_runbooks", details?.runbook_id));
+    if (!book || book.status === "disabled" || book.record.resource_id !== incident.resource_id ||
+        book.record.cause !== cause || !fingerprint || book.record.config_fingerprint !== fingerprint) return [];
+    return [{ entry: row, book, change: details.change }];
+  });
   const evidenceById = new Map(evidence.map(row => [String(row.id), row]));
   const dependencies = new Map();
   for (const entry of evidence) {
@@ -276,6 +315,7 @@ function investigationSummary(index, entry) {
     investigator, conclusion, citations, checks, dependencies: [...dependencies.values()], recoveryBlockers, recoveryElapsed,
     restart, automatic: audit.some(row => row.type === "runbook_recovery_action"),
     previous, previousIncident, handoff: handoff?.title, owner, fixes, recoveryEvidence,
+    history: relatedIncidents(index, entry, cause), suggestions,
     verificationCount: verification.length,
     verificationPassed: verification.filter(row => row.record.title === "Independent probes passed").length,
     lastVerification: verification.at(-1)?.record.details,
@@ -383,6 +423,8 @@ function startDashboard() {
         if (entry.table === "audit_events") {
           links.push(["service_runbooks", entry.record.details?.runbook_id]);
           links.push(["action_attempts", entry.record.details?.proof_action_id]);
+          for (const field of ["source_fix_id", "validation_fix_id", "fix_id"]) links.push(["audit_events", entry.record.details?.[field]]);
+          for (const field of ["source_incident_id", "validation_incident_id"]) links.push(["incidents", entry.record.details?.[field]]);
         }
         const targets = new Map();
         for (const [table, id] of links) {

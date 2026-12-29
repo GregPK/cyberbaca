@@ -140,7 +140,7 @@
                   <dd>{{ investigation.owner.operator }} · {{ formatDate(investigation.owner.acknowledged_at) }}</dd>
                 </template>
                 <template v-for="fix in investigation.fixes" :key="fix.id">
-                  <dt>Change</dt><dd>{{ fix.change }}<div class="muted small">{{ formatDate(fix.timestamp) }}</div></dd>
+                  <dt>{{ fix.confirmed ? 'Confirmed fix' : 'Change' }}</dt><dd>{{ fix.change }}<div class="muted small">{{ formatDate(fix.timestamp) }} · <code>{{ fix.id }}</code></div></dd>
                   <dt>Reason</dt><dd>{{ fix.reason }}</dd>
                 </template>
                 <template v-if="investigation.recoveryEvidence">
@@ -149,6 +149,22 @@
                 </template>
                 <template v-if="investigation.incomplete"><dt>Investigation status</dt><dd>{{ investigation.incomplete }}</dd></template>
               </dl>
+              <h4 v-if="investigation.suggestions.length">Runbooks to review</h4>
+              <div v-for="suggestion in investigation.suggestions" :key="suggestion.entry.key" class="history-entry">
+                <button class="reference" @click="open(suggestion.book)">{{ suggestion.book.title }}</button>
+                <div>{{ suggestion.change }}</div>
+                <button class="reference" @click="open(suggestion.entry)">View both confirmed fixes</button>
+              </div>
+              <h4 v-if="investigation.history.length">Earlier incidents with the same diagnosis</h4>
+              <div v-for="prior in investigation.history" :key="prior.entry.key" class="history-entry">
+                <button class="reference" @click="open(prior.entry)">{{ formatDate(prior.entry.record.opened_at) }} · {{ humanize(prior.entry.status) }}</button>
+                <span v-if="prior.owner" class="muted small"> · {{ prior.owner }}</span>
+                <dl v-for="fix in prior.fixes" :key="fix.id" class="fields">
+                  <dt>{{ fix.confirmed ? 'Confirmed fix' : 'Change' }}</dt><dd>{{ fix.change }}</dd>
+                  <dt>Reason</dt><dd>{{ fix.reason }}</dd>
+                </dl>
+                <div v-if="prior.recovery"><button class="reference" @click="open(prior.recovery)">{{ prior.recovery.title }}</button></div>
+              </div>
               <h4 v-if="investigation.checks.length">Checks</h4>
               <ul v-if="investigation.checks.length" class="investigation-links">
                 <li v-for="check in investigation.checks" :key="check.entry.key">

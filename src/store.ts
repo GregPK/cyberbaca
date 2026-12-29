@@ -74,8 +74,10 @@ export class Store {
   }
 
   audit(now: number, incident: string | null, type: string, title: string, action: string | null = null, details: unknown = null) {
+    const id = randomUUID();
     this.run("INSERT INTO audit_events VALUES (?, ?, ?, ?, ?, ?, ?)",
-      randomUUID(), incident, action, type, title, details === null ? null : JSON.stringify(details), now);
+      id, incident, action, type, title, details === null ? null : JSON.stringify(details), now);
+    return id;
   }
 
   saveEvidence(incident: string, title: string, source: string, result: unknown, observed: number, collected: number,

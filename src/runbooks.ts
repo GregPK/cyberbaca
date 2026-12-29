@@ -160,6 +160,36 @@ export function discoverExistingRunbooks(store: Store, now = Date.now()) {
     }));
 }
 
+// Called inside the confirmation transaction. A suggestion references a diagnostic
+// runbook and two independently checked fixes. It carries no execution authority.
+export function suggestRunbookFix(store: Store, incident: string, fixId: string, change: string, now: number) {
+  const trial = eligibleDiagnosis(store, incident);
+  if (!trial) return;
+  const matches = store.all<{ incident_id: string; fix_id: string }>(`
+    SELECT c.incident_id, f.id AS fix_id FROM audit_events c
+    JOIN audit_events f ON f.id=json_extract(c.details,'$.fix_id') AND f.incident_id=c.incident_id
+    JOIN incidents i ON i.id=c.incident_id
+    WHERE c.type='operator_fix_confirmed' AND f.type='operator_fix_recorded'
+      AND i.resource_id=? AND i.id<>? AND json_extract(f.details,'$.change')=?
+    ORDER BY i.rowid DESC`, trial.resource, incident, change);
+  for (const prior of matches) {
+    const source = eligibleDiagnosis(store, prior.incident_id);
+    if (!source || source.cause !== trial.cause || source.fingerprint !== trial.fingerprint ||
+        source.dependency !== trial.dependency) continue;
+    const book = store.get<ServiceRunbook>(`SELECT * FROM service_runbooks WHERE resource_id=? AND cause=?
+      AND config_fingerprint=? AND dependency_resource_id IS ? AND status<>'disabled'
+      ORDER BY status='approved' DESC, status='validated' DESC, rowid LIMIT 1`, trial.resource, trial.cause, trial.fingerprint, trial.dependency)
+      ?? discoverRunbook(store, incident, now) ?? discoverRunbook(store, prior.incident_id, now);
+    if (!book || !replayPlan(book, source) || !replayPlan(book, trial)) continue;
+    if (store.get(`SELECT id FROM audit_events WHERE type='runbook_fix_suggested'
+      AND json_extract(details,'$.runbook_id')=? AND json_extract(details,'$.change')=?`, book.id, change)) return;
+    const suggestion = { runbook_id: book.id, change, source_incident_id: prior.incident_id, source_fix_id: prior.fix_id,
+      validation_incident_id: incident, validation_fix_id: fixId };
+    store.audit(now, incident, "runbook_fix_suggested", "Recurring confirmed fix ready for runbook review", null, suggestion);
+    return suggestion;
+  }
+}
+
 export function reviewRunbook(store: Store, id: string, status: "approved" | "disabled", reviewer: string, now = Date.now()) {
   return store.transaction(() => {
     const book = getRunbook(store, id);
