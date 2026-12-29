@@ -38,13 +38,15 @@ export function queueHandoff(store: Store, now: number, incident: string, previo
 // message from a failed send, so an interrupted claim is never replayed.
 export async function deliverHandoff(store: Store, clock: () => number, notify: NotifyOperator) {
   const handoff = store.transaction(() => {
-    const row = store.get<{ incident_id: string; resource_id: string; details: string; state: string }>(`
-      SELECT e.incident_id,i.resource_id,e.details,i.state FROM audit_events e JOIN incidents i ON i.id=e.incident_id
+    const row = store.get<{ incident_id: string; resource_id: string; details: string; state: string; acknowledged: number }>(`
+      SELECT e.incident_id,i.resource_id,e.details,i.state,EXISTS (
+        SELECT 1 FROM audit_events a WHERE a.incident_id=i.id AND a.type='operator_acknowledged'
+      ) AS acknowledged FROM audit_events e JOIN incidents i ON i.id=e.incident_id
       WHERE e.type='handoff_queued' AND NOT EXISTS (SELECT 1 FROM audit_events a
         WHERE a.incident_id=e.incident_id AND a.type IN ('handoff_sending','handoff_cancelled'))
       ORDER BY e.rowid LIMIT 1`);
     if (!row) return;
-    if (row.state !== "INVESTIGATING") {
+    if (row.state !== "INVESTIGATING" || row.acknowledged) {
       store.audit(clock(), row.incident_id, "handoff_cancelled", "Incident no longer awaits review");
       return;
     }

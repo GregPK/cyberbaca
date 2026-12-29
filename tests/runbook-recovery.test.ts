@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { runInNewContext } from "node:vm";
 import { Lab } from "../fixtures/lab.ts";
 import { scripted } from "../src/domain.ts";
 import { parseMonitorConfig } from "../src/monitor-config.ts";
@@ -13,6 +14,7 @@ import { Store } from "../src/store.ts";
 import { reviewRunbook } from "../src/runbooks.ts";
 import { authorizeRunbookRecovery, revokeRunbookRecovery } from "../src/runbook-recovery.ts";
 import { recoveryReport } from "../src/recovery-report.ts";
+import { acknowledgeIncident, recordOperatorFix } from "../src/operator-response.ts";
 
 const resource = "svc-autonomous";
 const selector = { name: "autonomous-fixture", project: "recovery", service: "app" };
@@ -179,22 +181,6 @@ for (const scenario of ["verified", "diagnostic_only", "revoked_before_dispatch"
       assert.equal(restarts, 2);
       assert.equal(records.action_attempts.length, 2);
       const skipped = records.audit_events.find(row => row.incident_id === next && row.type === "runbook_recovery_skipped");
-      if (scenario === "failed_recovery") {
-        assert.equal(skipped?.details.previous_action_id, records.action_attempts[1].id);
-        assert.equal(skipped?.details.previous_incident_id, recurrence);
-        assert.deepEqual(notifications, [next]);
-        store.close();
-        store = new Store(database);
-        runtime = new Runtime(store, lab, scripted, options);
-        await drain();
-        assert.deepEqual(notifications, [next]);
-        direct = 200;
-        await poll(200);
-        assert.equal(store.snapshot().incidents.at(-1)?.state, "RESOLVED");
-        assert.equal(restarts, 2);
-        return;
-      }
-      assert.deepEqual(notifications, []);
       assert.match(skipped?.details.blockers.join(" "), scenario === "failed_recovery" ? /Operator review/ :
         scenario === "cooldown" ? /cooldown/ : /budget exhausted/);
       const report = recoveryReport(records, resource);
@@ -209,6 +195,44 @@ for (const scenario of ["verified", "diagnostic_only", "revoked_before_dispatch"
       assert.equal(report.incidents[2].detection_to_recovery_ms, null);
       assert.equal(report.mean_detection_to_recovery_ms, 300);
       assert.equal(recoveryReport(records, "svc-other").mean_detection_to_recovery_ms, null);
+      if (scenario === "failed_recovery") {
+        assert.equal(skipped?.details.previous_action_id, records.action_attempts[1].id);
+        assert.equal(skipped?.details.previous_incident_id, recurrence);
+        assert.deepEqual(notifications, [next]);
+        const fix = () => recordOperatorFix(store, next, "alex", "Removed the fault flag", "It kept both routes unhealthy", now);
+        assert.throws(fix, /acknowledging operator/);
+        const owner = acknowledgeIncident(store, next, "alex", now);
+        assert.deepEqual(acknowledgeIncident(store, next, "alex", now + 1), owner);
+        store.close();
+        store = new Store(database);
+        runtime = new Runtime(store, lab, scripted, options);
+        await drain();
+        assert.deepEqual(notifications, [next]);
+        assert.throws(() => acknowledgeIncident(store, next, "sam", now), /already acknowledged by alex/);
+        assert.throws(() => recordOperatorFix(store, next, "sam", "Changed a setting", "Test", now), /acknowledging operator/);
+        assert.throws(() => recordOperatorFix(store, next, "alex", "Changed a setting", "  ", now), /change and reason/);
+        assert.deepEqual(fix(), fix());
+        assert.equal(latest(), next);
+        assert.equal(store.snapshot().incidents.at(-1)?.state, "INVESTIGATING");
+        direct = 200;
+        await poll(200, 2);
+        assert.equal(store.snapshot().incidents.at(-1)?.state, "INVESTIGATING");
+        await poll(200, 1);
+        assert.equal(store.snapshot().incidents.at(-1)?.state, "RESOLVED");
+        assert.throws(fix, /open incident/);
+        const dashboard = readFileSync(new URL("../dashboard/app.js", import.meta.url), "utf8");
+        const summary = runInNewContext(dashboard + `\nconst index = buildIndex(normalize(snapshot));
+          investigationSummary(index, index.tables.incidents.at(-1))`, { snapshot: store.snapshot() });
+        assert.deepEqual(summary.owner, owner);
+        assert.equal(summary.fixes.length, 1);
+        assert.equal(summary.fixes[0].change, "Removed the fault flag");
+        assert.equal(summary.fixes[0].reason, "It kept both routes unhealthy");
+        assert.equal(summary.recoveryEvidence.record.result.length, 3);
+        assert.ok(summary.recoveryEvidence.record.result.every(check => check.http_status === 200));
+        assert.equal(restarts, 2);
+        return;
+      }
+      assert.deepEqual(notifications, []);
       assert.equal((await runtime.proposeServiceRestart(next)).dispatch_status, "awaiting_approval");
       return;
     }

@@ -204,6 +204,10 @@ function investigationSummary(index, entry) {
   const verification = previous ? index.tables.audit_events.filter(row =>
     row.record.action_attempt_id === previous.id && row.record.type === "verification_sample") : [];
   const handoff = audit.findLast(row => row.type?.startsWith("handoff_"));
+  const owner = audit.find(row => row.type === "operator_acknowledged")?.details;
+  const fixes = audit.filter(row => row.type === "operator_fix_recorded").map(row => ({
+    id: row.id, timestamp: row.timestamp, change: row.details?.change, reason: row.details?.reason
+  }));
   const runbookId = diagnosis?.details?.runbook_id;
   const incomplete = audit.findLast(row => ["service_investigation_incomplete", "service_investigation_skipped",
     "disk_investigation_incomplete"].includes(row.type));
@@ -224,6 +228,9 @@ function investigationSummary(index, entry) {
   }
 
   const evidence = related("evidence");
+  const recoveryEvidence = owner && incident.state === "RESOLVED" && evidence.findLast(row =>
+    row.record.source === "http_monitor" && Array.isArray(row.record.result) &&
+    row.record.result.length === 3 && row.record.result.every(check => check.outcome === "healthy"));
   const evidenceById = new Map(evidence.map(row => [String(row.id), row]));
   const dependencies = new Map();
   for (const entry of evidence) {
@@ -268,7 +275,7 @@ function investigationSummary(index, entry) {
   return {
     investigator, conclusion, citations, checks, dependencies: [...dependencies.values()], recoveryBlockers, recoveryElapsed,
     restart, automatic: audit.some(row => row.type === "runbook_recovery_action"),
-    previous, previousIncident, handoff: handoff?.title,
+    previous, previousIncident, handoff: handoff?.title, owner, fixes, recoveryEvidence,
     verificationCount: verification.length,
     verificationPassed: verification.filter(row => row.record.title === "Independent probes passed").length,
     lastVerification: verification.at(-1)?.record.details,

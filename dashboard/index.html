@@ -135,6 +135,18 @@
                   </template>
                 </template>
                 <template v-if="investigation.handoff"><dt>Operator handoff</dt><dd>{{ investigation.handoff }}</dd></template>
+                <template v-if="investigation.owner">
+                  <dt>Acknowledged by</dt>
+                  <dd>{{ investigation.owner.operator }} · {{ formatDate(investigation.owner.acknowledged_at) }}</dd>
+                </template>
+                <template v-for="fix in investigation.fixes" :key="fix.id">
+                  <dt>Change</dt><dd>{{ fix.change }}<div class="muted small">{{ formatDate(fix.timestamp) }}</div></dd>
+                  <dt>Reason</dt><dd>{{ fix.reason }}</dd>
+                </template>
+                <template v-if="investigation.recoveryEvidence">
+                  <dt>Recovery evidence</dt>
+                  <dd><button class="reference" @click="open(investigation.recoveryEvidence)">{{ investigation.recoveryEvidence.title }}</button></dd>
+                </template>
                 <template v-if="investigation.incomplete"><dt>Investigation status</dt><dd>{{ investigation.incomplete }}</dd></template>
               </dl>
               <h4 v-if="investigation.checks.length">Checks</h4>

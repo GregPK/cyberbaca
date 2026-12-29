@@ -21,6 +21,7 @@ import { discoverExistingRunbooks, getRunbook, proposeRunbook, reviewRunbook, va
 import { authorizeRunbookRecovery, revokeRunbookRecovery } from "./runbook-recovery.ts";
 import { recoveryReport } from "./recovery-report.ts";
 import { ntfyNotifier } from "./handoff.ts";
+import { acknowledgeIncident, recordOperatorFix } from "./operator-response.ts";
 import type { ServiceReasoner } from "./service-investigation.ts";
 
 const help = `Usage: npm run --silent sre -- <command> [options]
@@ -32,6 +33,8 @@ const help = `Usage: npm run --silent sre -- <command> [options]
   alert serve (serves authenticated notifications on port 7642)
   incident trigger [--resource svc-app|svc-db] [--source manual] [--event-id ID] [--type unhealthy|unavailable]
   incident list | show ID | cancel ID
+  incident acknowledge ID
+  incident fix ID --change TEXT --reason TEXT
   action propose INCIDENT_ID | review ID | approve ID | reject ID
   recovery report [RESOURCE_ID] [--snapshot FILE]
   mutations enable | disable
@@ -86,6 +89,7 @@ async function main() {
       variant: { type: "string", default: "all" }, scenario: { type: "string" },
       interruption: { type: "string", default: "none" }, snapshot: { type: "string" },
       "cooldown-seconds": { type: "string" }, "max-attempts": { type: "string" },
+      change: { type: "string" }, reason: { type: "string" },
       incident: { type: "string" }, shadow: { type: "boolean" }, trials: { type: "string" },
       path: { type: "string" }, threshold: { type: "string", default: "90" }
     },
@@ -321,6 +325,10 @@ async function main() {
           (table === "events" && eventIds.has(row.id)) ||
           (table === "service_runbooks" && (row.source_incident_id === id || row.validation_incident_id === id)))
       ])));
+    } else if (command === "incident" && subcommand === "acknowledge" && id) {
+      print(acknowledgeIncident(store, id, userInfo().username));
+    } else if (command === "incident" && subcommand === "fix" && id) {
+      print(recordOperatorFix(store, id, userInfo().username, values.change ?? "", values.reason ?? ""));
     } else if (command === "incident" && subcommand === "cancel" && id) {
       runtime.cancel(id);
     } else if (command === "action" && subcommand === "propose" && id) {

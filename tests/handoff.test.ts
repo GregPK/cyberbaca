@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir, userInfo } from "node:os";
+import { join } from "node:path";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { test } from "node:test";
@@ -6,6 +10,28 @@ import { deliverHandoff, ntfyNotifier, queueHandoff } from "../src/handoff.ts";
 import { Store } from "../src/store.ts";
 
 const previous = { previous_action_id: "prior-action", previous_incident_id: "prior-incident" };
+
+test("operator CLI preserves ownership and notes and suppresses a pending notification", async t => {
+  const directory = mkdtempSync(join(tmpdir(), "cyberbaca-operator-"));
+  const database = join(directory, "runtime.sqlite");
+  const store = new Store(database);
+  t.after(() => { store.close(); rmSync(directory, { recursive: true, force: true }); });
+  store.run(`INSERT INTO incidents (id,correlation_key,resource_id,summary,severity,state,opened_at,updated_at)
+    VALUES ('blocked','monitor:svc-app','svc-app','App','medium','INVESTIGATING',0,0)`);
+  store.audit(0, "blocked", "runbook_recovery_skipped", "Automatic recovery blocked");
+  queueHandoff(store, 0, "blocked", previous);
+  const cli = (...args: string[]) => JSON.parse(execFileSync(process.execPath, ["src/cli.ts", "--db", database, "incident", ...args],
+    { encoding: "utf8" }));
+  const owner = cli("acknowledge", "blocked");
+  assert.equal(owner.operator, userInfo().username);
+  const fix = cli("fix", "blocked", "--change", "Restored the route", "--reason", "The old route returned 503");
+  assert.equal(fix.operator, owner.operator);
+  const snapshot = cli("show", "blocked");
+  assert.equal(snapshot.incidents[0].state, "INVESTIGATING");
+  assert.equal(snapshot.audit_events.find(row => row.type === "operator_fix_recorded").details.change, fix.change);
+  assert.equal(await deliverHandoff(store, Date.now, async () => assert.fail("Unexpected notification")), false);
+  assert.equal(store.snapshot().audit_events.at(-1)?.type, "handoff_cancelled");
+});
 
 test("ntfy sends one operator handoff with a dashboard link and no raw evidence", async t => {
   const requests: { body: string; click: string }[] = [];
