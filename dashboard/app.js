@@ -229,8 +229,8 @@ function investigationSummary(index, entry) {
 
   const evidence = related("evidence");
   const recoveryEvidence = owner && incident.state === "RESOLVED" && evidence.findLast(row =>
-    row.record.source === "http_monitor" && Array.isArray(row.record.result) &&
-    row.record.result.length === 3 && row.record.result.every(check => check.outcome === "healthy"));
+    row.record.source === "disk_recovery" || (row.record.source === "http_monitor" && Array.isArray(row.record.result) &&
+    row.record.result.length === 3 && row.record.result.every(check => check.outcome === "healthy")));
   const evidenceById = new Map(evidence.map(row => [String(row.id), row]));
   const dependencies = new Map();
   for (const entry of evidence) {

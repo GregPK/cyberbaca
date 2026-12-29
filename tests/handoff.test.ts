@@ -8,8 +8,21 @@ import { createServer } from "node:http";
 import { test } from "node:test";
 import { deliverHandoff, ntfyNotifier, queueHandoff } from "../src/handoff.ts";
 import { Store } from "../src/store.ts";
+import { acknowledgeIncident } from "../src/operator-response.ts";
 
 const previous = { previous_action_id: "prior-action", previous_incident_id: "prior-incident" };
+
+test("a monitor can be acknowledged before investigation, while a fixture alert stays outside operator handoff", t => {
+  const store = new Store(":memory:");
+  t.after(() => store.close());
+  for (const source of ["monitor", "fixture"]) {
+    store.run(`INSERT INTO incidents (id,correlation_key,resource_id,summary,severity,state,opened_at,updated_at)
+      VALUES (?,?,'svc-app','App','medium','OPEN',0,0)`, source, source + ":svc-app");
+  }
+  assert.equal(acknowledgeIncident(store, "monitor", "operator").operator, "operator");
+  assert.throws(() => acknowledgeIncident(store, "fixture", "operator"), /service or disk monitor/);
+  assert.equal(store.snapshot().incidents[0].state, "OPEN");
+});
 
 test("operator CLI preserves ownership and notes and suppresses a pending notification", async t => {
   const directory = mkdtempSync(join(tmpdir(), "cyberbaca-operator-"));

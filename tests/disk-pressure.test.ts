@@ -9,6 +9,7 @@ import { recordDiskSample } from "../src/disk-pressure.ts";
 import { scripted } from "../src/domain.ts";
 import { Runtime } from "../src/runtime.ts";
 import { Store } from "../src/store.ts";
+import { acknowledgeIncident, recordOperatorFix } from "../src/operator-response.ts";
 
 test("disk pressure resumes from persisted evidence, records growth, and resolves on a fresh recovery reading", async () => {
   const directory = mkdtempSync(join(tmpdir(), "cyberbaca-disk-"));
@@ -25,6 +26,7 @@ test("disk pressure resumes from persisted evidence, records growth, and resolve
     now += 60_000;
     const alert = recordDiskSample(store, "disk-example", disk(930));
     assert.ok(alert.incident_id);
+    acknowledgeIncident(store, alert.incident_id, "operator", now);
     assert.ok(recordDiskSample(store, "disk-example", disk(950)).ignored);
     store.close();
     store = new Store(database);
@@ -37,10 +39,12 @@ test("disk pressure resumes from persisted evidence, records growth, and resolve
     assert.deepEqual(growth?.result, { used_bytes_change: 110, interval_ms: 60_000 });
     assert.ok(diagnosed.hypothesis_evidence.some(row => row.evidence_id === growth?.id && row.type === "supports"));
     assert.equal(diagnosed.action_attempts.length, 0);
+    recordOperatorFix(store, alert.incident_id, "operator", "Removed old archives", "Disk usage exceeded the threshold", now);
 
     now += 60_000;
     recordDiskSample(store, "disk-example", disk(850));
     assert.equal(store.snapshot().incidents[0].state, "RESOLVED");
+    assert.throws(() => acknowledgeIncident(store, alert.incident_id, "operator", now), /open incident/);
 
     now += 60_000;
     recordDiskSample(store, "disk-example", disk(970, "2"));

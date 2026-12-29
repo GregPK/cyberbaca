@@ -43,9 +43,6 @@ try {
   await cli("run", "--once");
   const incident = store.snapshot().incidents[0];
   assert.equal(incident.state, "INVESTIGATING");
-  // Exercise the operator workflow without granting Docker access or restarting a service.
-  store.audit(Date.now(), incident.id, "runbook_recovery_skipped", "Blocked recovery drill", null,
-    { blockers: ["Operator review required for this drill"] });
   const owner = JSON.parse(await cli("incident", "acknowledge", incident.id));
   store.close();
   store = new Store(database);
@@ -60,6 +57,8 @@ try {
   }
   assert.deepEqual(states, ["INVESTIGATING", "INVESTIGATING", "RESOLVED"]);
   const snapshot = JSON.parse(await cli("snapshot"));
+  assert.equal(snapshot.action_attempts.length, 0);
+  assert.ok(!snapshot.audit_events.some(row => row.type === "runbook_recovery_skipped"));
   assert.equal(snapshot.audit_events.find(row => row.type === "operator_acknowledged").details.operator, owner.operator);
   assert.equal(snapshot.audit_events.find(row => row.type === "operator_fix_recorded").details.change, fix.change);
   assert.deepEqual(snapshot.evidence.findLast(row => row.source === "http_monitor").result.map(row => row.http_status), [200, 200, 200]);
