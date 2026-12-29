@@ -19,3 +19,9 @@ node --test tests/handoff.test.ts tests/runbook-recovery.test.ts tests/dashboard
 The repeated failure test now acknowledges the blocked incident, replaces the worker and reopens the SQLite database. It rejects a competing operator, records a change and its reason once across duplicate submissions, and confirms that the incident remains open through the first two healthy checks. The third resolves it. The dashboard summary retains ownership, the note and the three HTTP 200 observations.
 
 A separate CLI trial used a loopback HTTP service and controlled monitor timestamps. It seeded the blocked decision on an investigated incident, acknowledged it, restarted the worker and recorded a fix. The exported snapshot showed the same sequence of two investigating states followed by resolution. The dashboard linked the three recovery samples.
+
+## Routine incident trial
+
+The deployed worker image ran a disposable HTTP service on the homelab host with its own SQLite database. The test used the normal 30-second monitoring interval. Three HTTP 503 responses opened the incident. After acknowledgement, a replacement worker opened the database and the operator recorded the change and reason. The first two HTTP 200 responses left the incident under investigation. The third closed it.
+
+The dashboard summary preserved the acknowledgement, the reason and the three healthy readings. The trial recorded zero actions and no blocked recovery decision. The production dashboard retained its 14 incidents. The disk pressure test also exercises acknowledgement before investigation and preserves the recovery reading.
