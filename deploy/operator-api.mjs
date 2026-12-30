@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Store } from "../src/store.ts";
 import { acknowledgeIncident, confirmOperatorFix, recordOperatorFix } from "../src/operator-response.ts";
+import { reviewFixSuggestion } from "../src/runbooks.ts";
 
 function respond(response, status, value) {
   response.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
@@ -20,7 +21,8 @@ export function operatorApi(database, name, tokenFile) {
     if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
       return respond(response, 401, { error: "Invalid operator token" });
     }
-    const match = /^\/api\/incidents\/([a-zA-Z0-9-]{1,128})\/(acknowledge|fix|confirm-fix)$/.exec(request.url);
+    const match = /^\/api\/incidents\/([a-zA-Z0-9-]{1,128})\/(acknowledge|fix|confirm-fix)$/.exec(request.url)
+      ?? /^\/api\/suggestions\/([a-zA-Z0-9-]{1,128})\/(review)$/.exec(request.url);
     if (!match) return respond(response, 404, { error: "Unknown operator command" });
     if (request.headers["content-type"] !== "application/json" || request.headers["sec-fetch-site"] === "cross-site") {
       return respond(response, 400, { error: "Expected a same-origin JSON request" });
@@ -47,6 +49,9 @@ export function operatorApi(database, name, tokenFile) {
       }
       if (command === "confirm-fix" && typeof body.fix_id === "string") {
         return respond(response, 200, confirmOperatorFix(store, id, body.fix_id, name));
+      }
+      if (command === "review" && typeof body.reason === "string") {
+        return respond(response, 200, reviewFixSuggestion(store, id, body.decision, name, body.reason));
       }
       return respond(response, 400, { error: "Provide the required fix fields" });
     } catch (error) {

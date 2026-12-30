@@ -150,7 +150,13 @@
                 </template>
                 <template v-if="investigation.incomplete"><dt>Investigation status</dt><dd>{{ investigation.incomplete }}</dd></template>
               </dl>
-              <form v-if="command" class="operator-form" @submit.prevent="submitOperatorCommand">
+              <h4 v-if="investigation.manualSteps.length">Manual runbook steps</h4>
+              <div v-for="step in investigation.manualSteps" :key="step.entry.key" class="history-entry">
+                <strong>{{ step.review.manual_step }}</strong>
+                <div>{{ step.review.reason }}</div>
+                <button class="reference" @click="open(step.entry)">Review evidence and decision</button>
+              </div>
+              <form v-if="command" class="operator-form" @submit.prevent="submitOperatorCommand()">
                 <h4>Respond as {{ operator }}</h4>
                 <label>Operator token
                   <input type="password" v-model="operatorToken" required autocomplete="off" :disabled="saving">
@@ -205,6 +211,55 @@
                   <button v-if="dependency.incident" class="reference" @click="open(dependency.incident)">Open related incident</button>
                 </li>
               </ul>
+            </section>
+            <section v-if="runbookFixes.length" class="investigation review">
+              <h3>Operator fixes</h3>
+              <div v-for="item in runbookFixes" :key="item.entry.key" class="history-entry">
+                <strong>{{ item.review?.decision === 'accepted' ? 'Manual step' : item.review ? 'Dismissed' : 'Awaiting review' }}</strong>
+                <div>{{ item.change }}</div>
+                <button class="reference" @click="open(item.entry)">View both confirmed fixes</button>
+              </div>
+            </section>
+            <section v-if="comparison" class="investigation review">
+              <h3>Compare confirmed fixes</h3>
+              <button class="reference" @click="open(comparison.book)">{{ comparison.book.title }}</button>
+              <div class="comparison">
+                <article v-for="item in comparison.cases" :key="item.entry.key">
+                  <button class="reference" @click="open(item.entry)">{{ formatDate(item.entry.record.opened_at) }}</button>
+                  <div class="muted small">{{ item.owner }}</div>
+                  <h4>Change</h4><div>{{ item.fix.change }}</div>
+                  <h4>Reason</h4><div>{{ item.fix.reason }}</div>
+                  <h4 v-if="item.recovery">Recovery checks</h4>
+                  <div v-for="check in item.checks" :key="check.timestamp">
+                    {{ formatDate(check.timestamp) }} · HTTP {{ check.http_status }}
+                  </div>
+                  <div v-if="item.recovery?.record.type === 'verification_sample'">
+                    {{ item.verificationPassed }} passing verification samples
+                  </div>
+                  <button v-if="item.recovery" class="reference" @click="open(item.recovery)">{{ item.recovery.title }}</button>
+                </article>
+              </div>
+              <h4 v-if="comparison.alternatives.length">Other changes for this diagnosis</h4>
+              <div v-for="other in comparison.alternatives" :key="other.fix.id" class="history-entry">
+                <button class="reference" @click="open(other.entry)">{{ formatDate(other.entry.record.opened_at) }}</button>
+                <div>{{ other.fix.change }} · {{ other.fix.confirmed ? 'Confirmed' : 'Recorded' }}</div>
+                <div>{{ other.fix.reason }}</div>
+              </div>
+              <dl v-if="comparison.review" class="fields">
+                <dt>Decision</dt><dd>{{ humanize(comparison.review.decision) }}</dd>
+                <dt>Reviewed by</dt><dd>{{ comparison.review.reviewer }} · {{ formatDate(comparison.review.reviewed_at) }}</dd>
+                <dt>Reason</dt><dd>{{ comparison.review.reason }}</dd>
+              </dl>
+              <form v-if="canReview" class="operator-form" @submit.prevent>
+                <h4>Review as {{ operator }}</h4>
+                <label>Operator token<input type="password" v-model="operatorToken" required autocomplete="off" :disabled="saving"></label>
+                <label>Reason for decision<textarea v-model.trim="reason" required maxlength="2000" :disabled="saving"></textarea></label>
+                <div class="review-actions">
+                  <button type="button" class="button primary" :disabled="saving || !reason || !operatorToken" @click="submitOperatorCommand('accepted')">Accept as manual step</button>
+                  <button type="button" class="button secondary" :disabled="saving || !reason || !operatorToken" @click="submitOperatorCommand('dismissed')">Dismiss suggestion</button>
+                </div>
+                <div v-if="operatorError" class="notice error" role="alert">{{ operatorError }}</div>
+              </form>
             </section>
             <record-details :key="selected.key" :entry="selected" :children-of="childrenOf" :references-of="referencesOf" @open="open"></record-details>
           </aside>

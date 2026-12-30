@@ -190,6 +190,33 @@ export function suggestRunbookFix(store: Store, incident: string, fixId: string,
   }
 }
 
+export function reviewFixSuggestion(store: Store, id: string, decision: "accepted" | "dismissed", reviewer: string,
+  reason: string, now = Date.now()) {
+  if (!["accepted", "dismissed"].includes(decision) || !/^[\w.@-]{1,80}$/.test(reviewer)) {
+    throw new Error("Choose a review decision and a valid operator");
+  }
+  const rationale = reason.trim();
+  if (!rationale || rationale.length > 2000) throw new Error("Provide a review reason of 1 to 2000 characters");
+  return store.transaction(() => {
+    const suggestion = store.get<{ incident_id: string; details: string }>(`SELECT e.incident_id,e.details
+      FROM audit_events e JOIN service_runbooks b ON b.id=json_extract(e.details,'$.runbook_id')
+      WHERE e.id=? AND e.type='runbook_fix_suggested' AND b.status<>'disabled'`, id);
+    if (!suggestion) throw new Error("Choose a suggestion from an enabled runbook");
+    const prior = store.get<{ details: string }>(`SELECT details FROM audit_events WHERE type='runbook_fix_reviewed'
+      AND json_extract(details,'$.suggestion_id')=?`, id);
+    if (prior) {
+      const review = JSON.parse(prior.details);
+      if (review.decision === decision && review.reviewer === reviewer && review.reason === rationale) return review;
+      throw new Error("This suggestion has already been reviewed");
+    }
+    const { runbook_id, change } = JSON.parse(suggestion.details);
+    const review = { suggestion_id: id, runbook_id, decision, reviewer, reason: rationale,
+      reviewed_at: new Date(now).toISOString(), ...(decision === "accepted" && { manual_step: change }) };
+    store.audit(now, suggestion.incident_id, "runbook_fix_reviewed", "Operator " + decision + " the suggested fix", null, review);
+    return review;
+  });
+}
+
 export function reviewRunbook(store: Store, id: string, status: "approved" | "disabled", reviewer: string, now = Date.now()) {
   return store.transaction(() => {
     const book = getRunbook(store, id);

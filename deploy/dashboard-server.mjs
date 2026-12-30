@@ -41,7 +41,7 @@ function serveRecords(request, response) {
 }
 
 createServer((request, response) => {
-  if (operator && request.method === "POST" && request.url.startsWith("/api/incidents/")) {
+  if (operator && request.method === "POST" && (request.url.startsWith("/api/incidents/") || request.url.startsWith("/api/suggestions/"))) {
     void operator(request, response);
     return;
   }

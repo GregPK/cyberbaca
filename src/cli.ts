@@ -17,7 +17,7 @@ import { SocketRemediationBroker } from "./remediation.ts";
 import { makePiReasoner, makePiServiceReasoner, piModelSettings } from "./pi.ts";
 import { Runtime } from "./runtime.ts";
 import { Store } from "./store.ts";
-import { discoverExistingRunbooks, getRunbook, proposeRunbook, reviewRunbook, validateRunbook } from "./runbooks.ts";
+import { discoverExistingRunbooks, getRunbook, proposeRunbook, reviewFixSuggestion, reviewRunbook, validateRunbook } from "./runbooks.ts";
 import { authorizeRunbookRecovery, revokeRunbookRecovery } from "./runbook-recovery.ts";
 import { recoveryReport } from "./recovery-report.ts";
 import { ntfyNotifier } from "./handoff.ts";
@@ -42,6 +42,7 @@ const help = `Usage: npm run --silent sre -- <command> [options]
   runbook propose INCIDENT_ID | validate RUNBOOK_ID VALIDATION_INCIDENT_ID
   runbook discover | list | show RUNBOOK_ID | approve RUNBOOK_ID | disable RUNBOOK_ID
   runbook suggestions
+  runbook review-fix SUGGESTION_ID accepted|dismissed --reason TEXT
   runbook authorize-recovery RUNBOOK_ID PROOF_ACTION_ID | revoke-recovery RUNBOOK_ID
       [--cooldown-seconds 300] [--max-attempts 1]
   snapshot
@@ -198,10 +199,13 @@ async function main() {
       else if (subcommand === "suggestions") {
         const records = store.snapshot();
         const active = new Set(records.service_runbooks.filter(row => row.status !== "disabled").map(row => row.id));
+        const reviews = new Map(records.audit_events.filter(row => row.type === "runbook_fix_reviewed")
+          .map(row => [row.details.suggestion_id, row.details]));
         print(records.audit_events.filter(row => row.type === "runbook_fix_suggested" && active.has(row.details.runbook_id))
-          .map(row => row.details));
-      }
-      else if (subcommand === "discover") print(discoverExistingRunbooks(store));
+          .map(row => ({ suggestion_id: row.id, ...row.details, review: reviews.get(row.id) ?? null })));
+      } else if (subcommand === "review-fix" && id && (positionals[3] === "accepted" || positionals[3] === "dismissed")) {
+        print(reviewFixSuggestion(store, id, positionals[3], userInfo().username, values.reason ?? ""));
+      } else if (subcommand === "discover") print(discoverExistingRunbooks(store));
       else if (subcommand === "show" && id) {
         getRunbook(store, id);
         print(store.snapshot().service_runbooks.find(row => row.id === id));
@@ -218,7 +222,7 @@ async function main() {
       } else if (subcommand === "revoke-recovery" && id) print(revokeRunbookRecovery(store, id, userInfo().username));
       else if (id && (subcommand === "approve" || subcommand === "disable")) {
         print(reviewRunbook(store, id, subcommand === "approve" ? "approved" : "disabled", userInfo().username));
-      } else throw new Error("Use runbook discover, propose, validate, list, show, suggestions, approve, disable, authorize-recovery, or revoke-recovery");
+      } else throw new Error("Use runbook discover, propose, validate, list, show, suggestions, review-fix, approve, disable, authorize-recovery, or revoke-recovery");
       return;
     }
     if (command === "alert" && subcommand === "serve") {

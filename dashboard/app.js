@@ -147,7 +147,9 @@ function buildIndex(snapshot) {
       entry.table === "hypothesis_evidence" ? byKey.get(recordKey("evidence", entry.record.evidence_id)) : null;
     if (linkedRecord) addChild(entry, linkedRecord);
   }
-  return { entries, tables, byKey, children };
+  const reviews = new Map(tables.audit_events.filter(row => row.record.type === "runbook_fix_reviewed")
+    .map(row => [row.record.details?.suggestion_id, row.record.details]));
+  return { entries, tables, byKey, children, reviews };
 }
 
 const diagnosisLabels = {
@@ -203,10 +205,10 @@ function recoveryRecord(evidence) {
       row.record.result.length === 3 && row.record.result.every(check => check.outcome === "healthy")));
 }
 
-function relatedIncidents(index, current, cause) {
-  if (!cause || cause === "inconclusive" || !current.record.resource_id) return [];
-  const prior = index.tables.incidents.filter(row => row.record.resource_id === current.record.resource_id &&
-    Date.parse(row.record.opened_at) < Date.parse(current.record.opened_at));
+function incidentHistory(index, resource, cause, before = Infinity) {
+  if (!cause || cause === "inconclusive" || !resource) return [];
+  const prior = index.tables.incidents.filter(row => row.record.resource_id === resource &&
+    (before === Infinity || Date.parse(row.record.opened_at) < before));
   const byIncident = new Map(prior.map(row => [row.id, { entry: row, audit: [], evidence: [] }]));
   for (const row of index.tables.audit_events) {
     const history = byIncident.get(row.record.incident_id);
@@ -220,8 +222,29 @@ function relatedIncidents(index, current, cause) {
     .sort((a, b) => Date.parse(b.entry.record.opened_at) - Date.parse(a.entry.record.opened_at))
     .map(({ entry, audit, evidence, verification }) => ({
       entry, fixes: operatorNotes(audit), recovery: recoveryRecord(evidence) ?? verification,
+      verificationPassed: audit.filter(row => row.type === "verification_sample" && row.title === "Independent probes passed").length,
       owner: audit.find(row => row.type === "operator_acknowledged")?.details?.operator
     }));
+}
+
+function fixReview(index, entry) {
+  if (entry?.record.type !== "runbook_fix_suggested") return;
+  const details = entry.record.details;
+  const book = index.byKey.get(recordKey("service_runbooks", details?.runbook_id));
+  if (!book) return;
+  const review = index.reviews.get(entry.id);
+  const history = incidentHistory(index, book.record.resource_id, book.record.cause);
+  const cases = ["source", "validation"].map(key => {
+    const incident = history.find(row => row.entry.id === details[key + "_incident_id"]);
+    const fix = incident?.fixes.find(note => note.id === details[key + "_fix_id"] && note.confirmed);
+    if (!fix) return;
+    const checks = incident.recovery?.record.result;
+    return { ...incident, fix, checks: Array.isArray(checks) ? checks : [] };
+  });
+  if (cases.some(row => !row)) return;
+  const alternatives = history.flatMap(row => row.fixes.filter(fix => fix.change !== details.change)
+    .map(fix => ({ entry: row.entry, fix })));
+  return { book, review, cases, alternatives };
 }
 
 function investigationSummary(index, entry) {
@@ -268,7 +291,11 @@ function investigationSummary(index, entry) {
     const book = index.byKey.get(recordKey("service_runbooks", details?.runbook_id));
     if (!book || book.status === "disabled" || book.record.resource_id !== incident.resource_id ||
         book.record.cause !== cause || !fingerprint || book.record.config_fingerprint !== fingerprint) return [];
-    return [{ entry: row, book, change: details.change }];
+    if (book.record.dependency_resource_id && !evidence.some(row => row.record.source === "dependency_health" &&
+        diagnosis.details.evidence?.includes(row.id) && row.record.result?.dependency_resource_id === book.record.dependency_resource_id)) return [];
+    const review = index.reviews.get(row.id);
+    if (review?.decision === "dismissed") return [];
+    return [{ entry: row, book, change: details.change, review }];
   });
   const evidenceById = new Map(evidence.map(row => [String(row.id), row]));
   const dependencies = new Map();
@@ -315,7 +342,9 @@ function investigationSummary(index, entry) {
     investigator, conclusion, citations, checks, dependencies: [...dependencies.values()], recoveryBlockers, recoveryElapsed,
     restart, automatic: audit.some(row => row.type === "runbook_recovery_action"),
     previous, previousIncident, handoff: handoff?.title, owner, fixes, recoveryEvidence,
-    history: relatedIncidents(index, entry, cause), suggestions,
+    history: incidentHistory(index, incident.resource_id, cause, Date.parse(incident.opened_at)),
+    suggestions: suggestions.filter(row => !row.review),
+    manualSteps: suggestions.filter(row => row.review?.decision === "accepted"),
     verificationCount: verification.length,
     verificationPassed: verification.filter(row => row.record.title === "Independent probes passed").length,
     lastVerification: verification.at(-1)?.record.details,
@@ -397,22 +426,35 @@ function startDashboard() {
       const index = computed(() => buildIndex(snapshot.value));
       const selected = computed(() => index.value.byKey.get(selection.value));
       const investigation = computed(() => investigationSummary(index.value, selected.value));
+      const comparison = computed(() => fixReview(index.value, selected.value));
+      const runbookFixes = computed(() => {
+        if (selected.value?.table !== "service_runbooks") return [];
+        return index.value.tables.audit_events.filter(row => row.record.type === "runbook_fix_suggested" &&
+          row.record.details?.runbook_id === selected.value.id).map(row => ({
+            entry: row, change: row.record.details.change,
+            review: index.value.reviews.get(row.id)
+          }));
+      });
+      const canReview = computed(() => liveEnabled.value && liveLoaded.value && !liveStatus.value && operator.value &&
+        comparison.value && !comparison.value.review && comparison.value.book.status !== "disabled");
       const command = computed(() => liveEnabled.value && liveLoaded.value && !liveStatus.value &&
         operatorCommand(selected.value, investigation.value, operator.value));
       Vue.watch(selection, () => {
         change.value = reason.value = fixId.value = operatorError.value = "";
       });
 
-      async function submitOperatorCommand() {
-        if (!command.value || saving.value) return;
+      async function submitOperatorCommand(decision) {
+        if (saving.value || (decision ? !canReview.value : !command.value)) return;
         const action = command.value;
         const id = selected.value.id;
-        const body = action === "fix" ? { change: change.value, reason: reason.value } :
+        const path = decision ? "/api/suggestions/" + encodeURIComponent(id) + "/review" :
+          "/api/incidents/" + encodeURIComponent(id) + "/" + action;
+        const body = decision ? { decision, reason: reason.value } : action === "fix" ? { change: change.value, reason: reason.value } :
           action === "confirm-fix" ? { fix_id: fixId.value } : {};
         saving.value = true;
         operatorError.value = "";
         try {
-          const response = await fetch("/api/incidents/" + encodeURIComponent(id) + "/" + action, {
+          const response = await fetch(path, {
             method: "POST", redirect: "error", signal: AbortSignal.timeout(10000),
             headers: { "Content-Type": "application/json", Authorization: "Bearer " + operatorToken.value.trim() },
             body: JSON.stringify(body)
@@ -478,6 +520,7 @@ function startDashboard() {
         if (entry.table === "audit_events") {
           links.push(["service_runbooks", entry.record.details?.runbook_id]);
           links.push(["action_attempts", entry.record.details?.proof_action_id]);
+          links.push(["audit_events", entry.record.details?.suggestion_id]);
           for (const field of ["source_fix_id", "validation_fix_id", "fix_id"]) links.push(["audit_events", entry.record.details?.[field]]);
           for (const field of ["source_incident_id", "validation_incident_id"]) links.push(["incidents", entry.record.details?.[field]]);
         }
@@ -601,7 +644,7 @@ function startDashboard() {
       return {
         groups, definitions, states, snapshot, source, liveAvailable, liveEnabled, liveLoaded, liveStatus,
         error, activeTable, statusFilter, operator, operatorToken, change, reason, fixId, saving, operatorError,
-        command, submitOperatorCommand,
+        command, submitOperatorCommand, comparison, canReview, runbookFixes,
         query, selection, selected, investigation, searching, totals, visibleRows, childrenOf, referencesOf, observationLabel,
         navigate, open, importFile, reset, useLive, download, humanize, tone, formatDate
       };
