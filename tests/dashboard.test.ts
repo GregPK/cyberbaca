@@ -5,6 +5,23 @@ import { runInNewContext } from "node:vm";
 
 const script = readFileSync(new URL("../dashboard/app.js", import.meta.url), "utf8");
 
+test("operator controls follow the incident state and account", () => {
+  const command = runInNewContext(script + "\noperatorCommand");
+  const entry = { table: "incidents", record: { correlation_key: "monitor:svc-web", resource_id: "svc-web", state: "OPEN" } };
+  const summary = { owner: undefined, fixes: [] };
+  assert.equal(command(entry, summary, ""), undefined);
+  assert.equal(command(entry, summary, "alex"), "acknowledge");
+  summary.owner = { operator: "alex" };
+  assert.equal(command(entry, summary, "sam"), undefined);
+  assert.equal(command(entry, summary, "alex"), "fix");
+  entry.record.state = "RESOLVED";
+  assert.equal(command(entry, summary, "alex"), undefined);
+  summary.fixes.push({ confirmed: false });
+  assert.equal(command(entry, summary, "alex"), "confirm-fix");
+  summary.fixes[0].confirmed = true;
+  assert.equal(command(entry, summary, "alex"), undefined);
+});
+
 test("the incident view explains why the automatic restart was blocked", () => {
   const summary = runInNewContext(script + `\nconst index = buildIndex(normalize(snapshot));
     investigationSummary(index, index.tables.incidents[0])`, { snapshot: {

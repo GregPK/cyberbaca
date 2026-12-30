@@ -9,3 +9,4 @@
 !deploy/
 !deploy/Dockerfile
 !deploy/dashboard-server.mjs
+!deploy/operator-api.mjs

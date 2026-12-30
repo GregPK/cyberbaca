@@ -3,3 +3,4 @@ node_modules/
 .homepage-telemetry/
 .monitor-telemetry/
 .alert-secrets/
+.operator-secrets/

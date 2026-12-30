@@ -179,6 +179,12 @@ code { color: var(--muted); font: .78rem ui-monospace, SFMono-Regular, Consolas,
 .investigation-links { display: flex; flex-wrap: wrap; gap: .3rem; margin: 0; padding: 0; list-style: none; }
 .history-entry { padding: .5rem 0; border-top: 1px solid var(--line); }
 .history-entry .fields { margin: .35rem 0; }
+.operator-form { display: grid; gap: .55rem; margin-top: .85rem; padding: .8rem; background: white; border: 1px solid var(--line); border-radius: .5rem; }
+.operator-form h4 { margin: 0; color: var(--ink); }
+.operator-form label { font-size: .8rem; color: var(--muted); }
+.operator-form :is(input, textarea, select) { display: block; width: 100%; margin-top: .2rem; padding: .4rem; border: 1px solid #aebbd0; border-radius: .3rem; background: white; color: var(--ink); font: inherit; }
+.operator-form textarea { resize: vertical; min-height: 3.5rem; }
+.operator-form button { justify-self: start; }
 .record-details { padding: .8rem 1rem 1rem; }
 .fields { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: .36rem .7rem; margin: 0; font-size: .8rem; }
 .fields dt { color: var(--muted); overflow-wrap: anywhere; }

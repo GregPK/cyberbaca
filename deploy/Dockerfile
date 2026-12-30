@@ -20,9 +20,9 @@ USER node
 FROM node:24-alpine AS dashboard
 WORKDIR /workspace
 COPY package.json ./
-COPY src/records.ts src/
+COPY src/ src/
 COPY dashboard/ dashboard/
 COPY HOMELAB_SRE_SPEC.html .
-COPY deploy/dashboard-server.mjs deploy/
+COPY deploy/dashboard-server.mjs deploy/operator-api.mjs deploy/
 USER node
 CMD ["node", "deploy/dashboard-server.mjs"]

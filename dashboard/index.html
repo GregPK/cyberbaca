@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Homelab SRE · Records</title>
   <link rel="stylesheet" href="styles.css">
-  <script defer src="https://cdn.jsdelivr.net/npm/vue@3.5.26/dist/vue.global.prod.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/vue@3.5.26/dist/vue.global.prod.js" crossorigin="anonymous"
+    integrity="sha384-URubc0MEfwoL+eIUjc/tCTFzyftmqacIvTy7SMGCCDxy5hb5LcCxBu9Xg5eZFftg"></script>
   <script defer src="sample-data.js"></script>
   <script defer src="app.js"></script>
 </head>
@@ -149,6 +150,26 @@
                 </template>
                 <template v-if="investigation.incomplete"><dt>Investigation status</dt><dd>{{ investigation.incomplete }}</dd></template>
               </dl>
+              <form v-if="command" class="operator-form" @submit.prevent="submitOperatorCommand">
+                <h4>Respond as {{ operator }}</h4>
+                <label>Operator token
+                  <input type="password" v-model="operatorToken" required autocomplete="off" :disabled="saving">
+                </label>
+                <template v-if="command === 'fix'">
+                  <label>What changed?<textarea v-model.trim="change" required maxlength="2000" :disabled="saving"></textarea></label>
+                  <label>Why?<textarea v-model.trim="reason" required maxlength="2000" :disabled="saving"></textarea></label>
+                </template>
+                <label v-if="command === 'confirm-fix'">Which change helped?
+                  <select v-model="fixId" required :disabled="saving">
+                    <option disabled value="">Select a change</option>
+                    <option v-for="fix in investigation.fixes" :key="fix.id" :value="fix.id">{{ fix.change }} · {{ fix.reason }}</option>
+                  </select>
+                </label>
+                <button class="button primary" :disabled="saving" type="submit">
+                  {{ saving ? 'Saving…' : command === 'acknowledge' ? 'Acknowledge incident' : command === 'fix' ? 'Record fix' : 'Confirm fix' }}
+                </button>
+                <div v-if="operatorError" class="notice error" role="alert">{{ operatorError }}</div>
+              </form>
               <h4 v-if="investigation.suggestions.length">Runbooks to review</h4>
               <div v-for="suggestion in investigation.suggestions" :key="suggestion.entry.key" class="history-entry">
                 <button class="reference" @click="open(suggestion.book)">{{ suggestion.book.title }}</button>

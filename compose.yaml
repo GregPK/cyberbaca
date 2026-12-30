@@ -93,6 +93,31 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
 
+  operator:
+    profiles: [operator]
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      target: dashboard
+    environment:
+      SRE_DB: /state/runtime.sqlite
+      SRE_OPERATOR_NAME: ${SRE_OPERATOR_NAME:-node}
+      SRE_OPERATOR_TOKEN_FILE: /run/secrets/operator-token
+    volumes:
+      - state:/state
+      - type: bind
+        source: ./.operator-secrets/token
+        target: /run/secrets/operator-token
+        read_only: true
+        bind:
+          create_host_path: false
+    ports:
+      - "127.0.0.1:7643:7641"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
   alert-receiver:
     profiles: [alerts, prometheus]
     build:

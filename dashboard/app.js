@@ -335,6 +335,19 @@ function tone(state) {
   return "neutral";
 }
 
+function operatorCommand(entry, summary, operator) {
+  if (!operator || entry?.table !== "incidents") return;
+  const { correlation_key: key, resource_id: resource, state } = entry.record;
+  if (key !== "monitor:" + resource && key !== "disk:" + resource) return;
+  if (state === "RESOLVED") {
+    if (summary.owner?.operator === operator && summary.fixes.length && !summary.fixes.some(fix => fix.confirmed)) return "confirm-fix";
+    return;
+  }
+  if (terminalStates.has(state)) return;
+  if (!summary.owner) return "acknowledge";
+  if (summary.owner.operator === operator) return "fix";
+}
+
 function startDashboard() {
   const startup = document.getElementById("startup");
   if (typeof Vue === "undefined") {
@@ -364,6 +377,13 @@ function startDashboard() {
       const liveAvailable = document.documentElement.dataset.records !== "sample" && /^https?:$/.test(location.protocol);
       const liveEnabled = ref(liveAvailable);
       const liveLoaded = ref(false);
+      const operator = ref("");
+      const operatorToken = ref("");
+      const change = ref("");
+      const reason = ref("");
+      const fixId = ref("");
+      const saving = ref(false);
+      const operatorError = ref("");
       const liveStatus = ref(liveAvailable ? "Connecting to live records…" : "");
       const error = ref("");
       const activeTable = ref("incidents");
@@ -377,6 +397,41 @@ function startDashboard() {
       const index = computed(() => buildIndex(snapshot.value));
       const selected = computed(() => index.value.byKey.get(selection.value));
       const investigation = computed(() => investigationSummary(index.value, selected.value));
+      const command = computed(() => liveEnabled.value && liveLoaded.value && !liveStatus.value &&
+        operatorCommand(selected.value, investigation.value, operator.value));
+      Vue.watch(selection, () => {
+        change.value = reason.value = fixId.value = operatorError.value = "";
+      });
+
+      async function submitOperatorCommand() {
+        if (!command.value || saving.value) return;
+        const action = command.value;
+        const id = selected.value.id;
+        const body = action === "fix" ? { change: change.value, reason: reason.value } :
+          action === "confirm-fix" ? { fix_id: fixId.value } : {};
+        saving.value = true;
+        operatorError.value = "";
+        try {
+          const response = await fetch("/api/incidents/" + encodeURIComponent(id) + "/" + action, {
+            method: "POST", redirect: "error", signal: AbortSignal.timeout(10000),
+            headers: { "Content-Type": "application/json", Authorization: "Bearer " + operatorToken.value.trim() },
+            body: JSON.stringify(body)
+          });
+          const result = await response.json();
+          if (!response.ok) {
+            if (response.status === 401) operatorToken.value = "";
+            throw new Error(result.error || "Could not save the operator response");
+          }
+          if (selected.value?.id === id) change.value = reason.value = fixId.value = "";
+          liveRequest?.abort();
+          liveRequest = undefined;
+          await refreshLive();
+        } catch (problem) {
+          if (selected.value?.id === id) operatorError.value = problem.message;
+        } finally {
+          saving.value = false;
+        }
+      }
       const searching = computed(() => query.value.trim() !== "");
       const totals = computed(() => ({
         active: snapshot.value.incidents.filter(row => !terminalStates.has(row.state)).length,
@@ -458,6 +513,7 @@ function startDashboard() {
           if (!response.ok) throw new Error("Live records unavailable");
           const records = normalize(await response.json());
           if (liveRequest !== request) return;
+          operator.value = response.headers.get("X-Cyberbaca-Operator") ?? "";
           const requested = !liveLoaded.value && new URLSearchParams(location.search).get("incident");
           snapshot.value = records;
           if (requested && index.value.byKey.has(recordKey("incidents", requested))) {
@@ -478,6 +534,7 @@ function startDashboard() {
       }
 
       function stopLive() {
+        operator.value = operatorToken.value = "";
         liveEnabled.value = false;
         liveLoaded.value = false;
         liveStatus.value = "";
@@ -543,7 +600,8 @@ function startDashboard() {
 
       return {
         groups, definitions, states, snapshot, source, liveAvailable, liveEnabled, liveLoaded, liveStatus,
-        error, activeTable, statusFilter,
+        error, activeTable, statusFilter, operator, operatorToken, change, reason, fixId, saving, operatorError,
+        command, submitOperatorCommand,
         query, selection, selected, investigation, searching, totals, visibleRows, childrenOf, referencesOf, observationLabel,
         navigate, open, importFile, reset, useLive, download, humanize, tone, formatDate
       };
