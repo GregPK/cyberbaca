@@ -42,3 +42,13 @@ The dashboard retained both earlier histories, including each note and its recov
 node --test tests/runbooks.test.ts
 npm run --silent sre -- runbook suggestions
 ```
+
+## Manual fix review
+
+The browser trial used a disposable HTTP service, a temporary SQLite database and a controlled monitor clock. The monitored route returned HTTP 503 when it pointed to a broken target. The direct endpoint returned HTTP 200.
+
+The operator corrected the proxy target on two separate incidents, recorded the change and confirmed it after recovery. The review showed both notes and all six successful HTTP checks. The operator accepted the change as a manual step, with a reason. The runbook retained its validated diagnostic status and had no recovery authorization.
+
+On the third outage the operator read the step from the incident and pointed the proxy to the direct endpoint. The first two successful samples left the incident under investigation. The third resolved it. The journal recorded zero action attempts.
+
+A separate browser trial dismissed the suggestion. The next incident showed no manual step or pending suggestion. The automated test also checks that a different fix stays visible for comparison and that a second reviewer cannot overwrite a recorded decision.

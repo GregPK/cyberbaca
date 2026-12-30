@@ -370,7 +370,7 @@ Forward the port from your workstation and open `http://127.0.0.1:7643/`. Read t
 ssh -N -L 7643:127.0.0.1:7643 user@docker-host.example
 ```
 
-Open an active monitored incident and select **Acknowledge incident**. Enter the change and reason under **Record fix**. After the monitor confirms recovery, select the effective change and choose **Confirm fix**. The incident view shows prior notes and matching suggestions. Shared credentials identify one operator account. The browser only records ownership, notes and confirmations. Runbook approval and recovery authorization use the CLI.
+Open an active monitored incident and select **Acknowledge incident**. Enter the change and reason under **Record fix**. After the monitor confirms recovery, select the effective change and choose **Confirm fix**. The incident view shows prior notes and matching suggestions. Shared credentials identify one operator account. Runbook approval and recovery authorization use the CLI.
 
 #### Compare incidents and review suggestions
 
@@ -385,7 +385,18 @@ npm run --silent sre -- runbook suggestions
 
 Two independent resolved service incidents must have matching supported diagnoses, monitor configurations, applicable dependencies and confirmed change text. The reasons may differ. The harness replays the diagnostic checks against both histories and links the suggested runbook to the two fixes. The dashboard shows **Runbooks to review** for the matching configuration. Different changes remain visible in incident history.
 
-The suggestion is a review record. The existing diagnostic runbook approval and recovery authorization commands govern execution. A confirmed disk fix remains available in incident history.
+Under **Runbooks to review**, select **View both confirmed fixes**. Compare the changes, reasons and recovery checks. The panel also lists other changes for the same diagnosis. Enter a reason and select **Accept as manual step** or **Dismiss suggestion**. The journal stores the decision, reviewer and timestamp. Each suggestion has one decision.
+
+An accepted change appears under **Operator fixes** on the runbook and under **Manual runbook steps** on a matching incident. The operator applies it and the monitor verifies recovery. Dismissed changes stay in the review history. A review grants no execution privileges. A confirmed disk fix remains available in incident history.
+
+The CLI lists the suggestion ID and any review. Use the ID to record a decision.
+
+```sh
+npm run --silent sre -- runbook suggestions
+npm run --silent sre -- runbook review-fix SUGGESTION_ID accepted --reason "Both recoveries followed the same route correction"
+```
+
+Use `dismissed` for a rejected suggestion. [Manual fix trial](evaluation/operator-handoff.md#manual-fix-review)
 
 ### Measure container recovery
 
