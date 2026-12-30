@@ -351,6 +351,29 @@ The trial uses a temporary database and a loopback HTTP service. It runs the ope
 
 ### Review recurring fixes
 
+#### Use the operator dashboard
+
+The regular dashboard displays records. To record changes from a browser, start the optional operator dashboard on the Docker host. It binds to loopback on port 7643 and uses the same incident database. Set `SRE_OPERATOR_NAME` to the account that owns the incident. The default `node` matches the worker's Compose CLI account.
+
+```sh
+install -d -m 0700 .operator-secrets
+if [ ! -e .operator-secrets/token ]; then
+  (umask 077; openssl rand -hex 32 > .operator-secrets/token)
+  chown 1000:1000 .operator-secrets/token
+fi
+docker compose --profile operator up -d --build operator
+```
+
+Forward the port from your workstation and open `http://127.0.0.1:7643/`. Read the token from `.operator-secrets/token` on the host. Enter it in the incident form. The dashboard keeps it in memory until you reload or switch to sample or imported records.
+
+```sh
+ssh -N -L 7643:127.0.0.1:7643 user@docker-host.example
+```
+
+Open an active monitored incident and select **Acknowledge incident**. Enter the change and reason under **Record fix**. After the monitor confirms recovery, select the effective change and choose **Confirm fix**. The incident view shows prior notes and matching suggestions. Shared credentials identify one operator account. The browser only records ownership, notes and confirmations. Runbook approval and recovery authorization use the CLI.
+
+#### Compare incidents and review suggestions
+
 The incident view lists earlier incidents for the same resource and diagnosis. Open an incident or its recovery evidence to inspect the operator's notes and the checks that confirmed recovery.
 
 Keep the `fix_id` returned by `incident fix`, or look up the change in `incident show`. After the incident resolves, the acknowledging operator can confirm one recorded change as the effective fix.

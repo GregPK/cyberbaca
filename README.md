@@ -18,7 +18,7 @@ To try the workflow yourself, use Node.js 24 or newer and follow the demo to inj
 - **Relates incidents across services.** If two services share a declared dependency and its checks also fail, their incident views link to the dependency incident. Each service still has to pass its own recovery checks.
 - **Reuses validated investigations.** The monitor discovers runbook candidates from independently diagnosed recurring incidents. After operator approval, a recurring failure can be diagnosed with the same checks and fewer model calls. Operators can separately authorize a proven restart for the same failure pattern.
 - **Gates actions and verifies recovery.** Operators can propose a restart for a configured container. The runtime binds approval to the container identity and configuration, reconciles uncertain dispatches, and checks recovery with independent probes.
-- **Makes the investigation inspectable.** The Vue dashboard shows hypotheses, their supporting observations, approvals, and the action journal. It can read live records or open a saved snapshot.
+- **Learns from operator fixes.** The Vue dashboard shows related incidents and recovery evidence. Operators can record and confirm fixes in the optional operator dashboard. Two independent incidents with the same confirmed change can produce a runbook suggestion for review. [Operator workflow](USAGE.md#review-recurring-fixes)
 
 The homelab pilot runs on Docker Compose with HTTP monitoring and Alertmanager intake. Container restarts are available through an opt-in Docker broker. [Deployment and action configuration](USAGE.md#enable-approved-container-recovery)
 
